@@ -43,6 +43,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<CapturingEmailSender>();
             services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<CapturingEmailSender>());
+
+            services.DisableRateLimits();
         });
     }
 }

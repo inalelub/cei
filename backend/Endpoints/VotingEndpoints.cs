@@ -2,6 +2,7 @@ using System.Security.Claims;
 using backend.Data;
 using backend.Models;
 using backend.Models.DTOs;
+using backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ public static class VotingEndpoints
         group.MapGet("/parties", GetParties);
         group.MapGet("/parties/{id:int}", GetPartyById);
         group.MapGet("/status", GetUserStatus);
-        group.MapPost("/vote", CastVote);
+        group.MapPost("/vote", CastVote).RequireRateLimiting(RateLimitPolicies.Votes);
 
         group.MapGet("/results", GetResults).AllowAnonymous();
         group.MapGet("/stats", GetVotingStats).AllowAnonymous();
@@ -54,19 +55,20 @@ public static class VotingEndpoints
             return TypedResults.Ok(new UserVotingStatusDto(registeredUser.Id, registeredUser.HasVoted));
         }
         
-        static async Task<IResult> CastVote(ApplicationDbContext db, ClaimsPrincipal principal, [FromQuery] int? partyId, ILogger<ApplicationUser> logger)
+        static async Task<IResult> CastVote(ApplicationDbContext db, ClaimsPrincipal principal, HttpContext httpContext, [FromQuery] int? partyId, ILogger<ApplicationUser> logger)
         {
+            var clientIp = RateLimitPolicies.ClientIp(httpContext);
             var registeredUser = await FindCurrentUser(db, principal);
 
             if (registeredUser is null)
             {
-                logger.LogWarning("User not found");
+                logger.LogWarning("Vote rejected: user not found, from {ClientIp}", clientIp);
                 return TypedResults.NotFound();
             }
 
             if (partyId is null || !await db.Parties.AnyAsync(p => p.Id == partyId))
             {
-                logger.LogWarning("Vote rejected: party {PartyId} does not exist", partyId);
+                logger.LogWarning("Vote rejected: party {PartyId} does not exist, from {ClientIp}", partyId, clientIp);
                 return TypedResults.NotFound();
             }
 
@@ -79,7 +81,7 @@ public static class VotingEndpoints
 
             if (claimed == 0)
             {
-                logger.LogWarning("Duplicate vote attempt by user {UserId}", registeredUser.Id);
+                logger.LogWarning("Vote rejected: duplicate vote attempt from {ClientIp}", clientIp);
                 return TypedResults.Conflict("The user has voted");
             }
 
@@ -87,7 +89,6 @@ public static class VotingEndpoints
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            // No user id here: a timestamped log line naming the voter could be matched to the ballot.
             logger.LogInformation("Vote submitted successfully");
             return TypedResults.Created();
         }

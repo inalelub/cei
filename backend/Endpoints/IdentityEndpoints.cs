@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using backend.Data;
 using backend.Helpers;
 using backend.Models.DTOs;
+using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -15,13 +16,14 @@ public static class IdentityEndpoints
     {
         var group = app.MapGroup("/api/auth").RequireAuthorization();
 
-        group.MapPost("/register", Register).AllowAnonymous();
-        group.MapPost("/login", Login).AllowAnonymous();
+        // The anonymous POSTs are open to password guessing and email spam, so each is limited per client IP.
+        group.MapPost("/register", Register).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/logout", Logout);
         group.MapGet("/confirm-email", ConfirmEmail).AllowAnonymous();
-        group.MapPost("/resend-confirmation", ResendConfirmation).AllowAnonymous();
-        group.MapPost("/forgot-password", ForgotPassword).AllowAnonymous();
-        group.MapPost("/reset-password", ResetPassword).AllowAnonymous();
+        group.MapPost("/resend-confirmation", ResendConfirmation).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/forgot-password", ForgotPassword).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/reset-password", ResetPassword).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapGet("/me", GetUser);
         return;
 
@@ -84,14 +86,14 @@ public static class IdentityEndpoints
                 var user = await userManager.FindByNameAsync(dto.UserName);
                 if (user is { EmailConfirmed: false })
                 {
-                    logger.LogWarning("Sign-in denied for user {UserName}: email address is not confirmed.", dto.UserName);
+                    logger.LogWarning("Sign-in denied for user {UserId}: email address is not confirmed.", user.Id);
                     return TypedResults.Problem(
                         statusCode: StatusCodes.Status403Forbidden,
                         title: "Email confirmation required",
                         detail: "Confirm your email address before signing in.");
                 }
 
-                logger.LogWarning("Sign-in denied for user {UserName}: account is not allowed to sign in.", dto.UserName);
+                logger.LogWarning("Sign-in denied: account is not allowed to sign in.");
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status403Forbidden,
                     title: "Sign-in not allowed");
@@ -99,18 +101,18 @@ public static class IdentityEndpoints
 
             if (!result.Succeeded)
             {
-                logger.LogWarning("Sign-in failed for user {UserName}: invalid credentials.", dto.UserName);
+                logger.LogWarning("Sign-in failed: invalid credentials.");
                 return TypedResults.Unauthorized();
             }
 
-            logger.LogInformation("User {UserName} signed in successfully.", dto.UserName);
+            logger.LogInformation("User signed in successfully.");
             return TypedResults.Ok(new { message = "Login successful." });
         }
 
         static async Task<IResult> Logout(SignInManager<ApplicationUser> signInManager, ClaimsPrincipal userPrincipal, ILogger<ApplicationUser> logger)
         {
             await signInManager.SignOutAsync();
-            logger.LogInformation("User {UserName} logged out successfully.", userPrincipal.Identity?.Name);
+            logger.LogInformation("User {UserId} logged out successfully.", userPrincipal.FindFirstValue(ClaimTypes.NameIdentifier));
             return TypedResults.Ok(new { message = "Logged out successfully." });
         }
 
