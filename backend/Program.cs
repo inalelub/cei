@@ -37,6 +37,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+builder.Services.AddIpRateLimiting(builder.Configuration);
 
 var app = builder.Build();
 
@@ -62,6 +63,7 @@ app.MapDefaultEndpoints();
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseHttpsRedirection();
 
 app.MapIdentityApiEndpoints();

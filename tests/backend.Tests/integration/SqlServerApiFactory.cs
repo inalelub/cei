@@ -47,6 +47,8 @@ public sealed class SqlServerApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender, CapturingEmailSender>();
+
+            services.DisableRateLimits();
         });
     }
 }
