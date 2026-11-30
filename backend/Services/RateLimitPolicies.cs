@@ -44,7 +44,7 @@ public static class RateLimitPolicies
                 }
 
                 httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RateLimitPolicies)).LogWarning("Rate limit exceeded for {Method} {Path} from {ClientIp}",
-                        httpContext.Request.Method, httpContext.Request.Path, ClientIp(httpContext));
+                        SanitizeForLog(httpContext.Request.Method), SanitizeForLog(httpContext.Request.Path), SanitizeForLog(ClientIp(httpContext)));
                 return ValueTask.CompletedTask;
             };
         });
@@ -54,6 +54,8 @@ public static class RateLimitPolicies
 
     // RemoteIpAddress is the direct peer. Behind a reverse proxy it is the proxy's address, so enable forwarded headers (UseForwardedHeaders) there or every client will share a single limit.
     public static string ClientIp(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private static string SanitizeForLog(string? value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Replace("\r", string.Empty).Replace("\n", string.Empty);
 
     private static RateLimitPartition<string> PerClientIp(HttpContext context, Func<RateLimitSettings, FixedWindowSettings> select)
     {
