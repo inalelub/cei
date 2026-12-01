@@ -24,6 +24,14 @@ export async function cookieHeader() : Promise<string> {
     return cookieStore.getAll().map(({ name, value }) => `${name}=${value}`).join('; ')
 }
 
+/**
+ * Whether the API refused the request because there is no valid session. Identity can
+ * answer with a 302 to its login page instead of a 401, so fetch with `redirect: 'manual'`.
+ */
+export function isSignedOutResponse({ status }: Response): boolean {
+    return status === 401 || status === 403 || (status >= 300 && status < 400)
+}
+
 async function hasIdentityCookie() : Promise<boolean> {
     const cookieStore = await cookies()
     return cookieStore.getAll().some(({ name }) => name.startsWith(IDENTITY_COOKIE_PREFIX))

@@ -208,8 +208,8 @@ export async function forgotPassword(prevState: ForgotPasswordFormState, formDat
 
 /**
  * The Identity cookie is issued to the server action, not the browser.
- * Re-issue it on the frontend response so later browser calls
- * (e.g. /api/voting/parties with credentials: "include") are authenticated.
+ * Re-issue it on the frontend response so the browser sends it to the frontend,
+ * and server code can forward it to the API as this user.
  */
 async function forwardSetCookies(response: Response): Promise<void> {
     const cookieStore = await cookies()
