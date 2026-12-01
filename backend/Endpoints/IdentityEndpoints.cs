@@ -48,6 +48,16 @@ public static class IdentityEndpoints
                     detail: $"You must be at least 18 years old to register.");
             }
 
+            // `required` on the DTO still lets null or any text through, so check the value itself.
+            if (!Regex.IsMatch(dto.PhoneNumber ?? string.Empty, ApplicationUser.PhoneNumberPattern))
+            {
+                logger.LogWarning("Registration rejected: invalid phone number format.");
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Invalid phone number",
+                    detail: "Phone number must be 10 digits.");
+            }
+
             var user = new ApplicationUser
             {
                 UserName = dto.UserName ?? dto.Email,

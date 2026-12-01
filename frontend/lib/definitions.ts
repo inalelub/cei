@@ -46,7 +46,7 @@ export const RegisterFormScheme = z
                 return birthDate === null || isAtLeast18(birthDate)
             }, { error: 'You must be at least 18 years old to register.' }),
         phonenumber: z.string().trim()
-            .regex(/^(\d{10})?$/, { error: 'Phone number must be 10 digits.' }),
+            .regex(/^\d{10}$/, { error: 'Phone number must be 10 digits.' }),
         password: z.string()
             .min(8, { error: 'be at least 8 characters long' })
             .regex(/[A-Z]/, { error: 'contain an uppercase letter' })

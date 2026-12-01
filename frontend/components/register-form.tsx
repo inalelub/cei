@@ -47,7 +47,7 @@ export function RegisterForm() {
             hint="13 digits. You must be 18 or older to register." required />
           <TextField name="phonenumber" label="Phone number" type="tel" inputMode="numeric" maxLength={10}
             autoComplete="tel" placeholder="0754863125" defaultValue={values.phonenumber}
-            errors={errors.phonenumber} optional />
+            errors={errors.phonenumber} required />
           <TextField name="username" label="Username" autoComplete="username" placeholder="johndoe"
             defaultValue={values.username} errors={errors.username} required />
           <TextField name="email" label="Email" type="email" autoComplete="email" placeholder="johndoe@example.com"

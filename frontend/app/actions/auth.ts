@@ -127,7 +127,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
                 firstName: firstname,
                 lastName: lastname,
                 identityNumber: identitynumber,
-                phoneNumber: phonenumber || undefined,
+                phoneNumber: phonenumber,
                 password,
             }),
             cache: 'no-store',
