@@ -1,9 +1,10 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace backend.Services;
 
-/// <summary>Per-IP request limits, bound from the "RateLimiting" configuration section.</summary>
+/// <summary>Request limits (votes per user, auth per IP), bound from the "RateLimiting" configuration section.</summary>
 public sealed class RateLimitSettings
 {
     public const string SectionName = "RateLimiting";
@@ -23,7 +24,7 @@ public static class RateLimitPolicies
     public const string Votes = "votes";
     public const string Auth = "auth";
 
-    public static IServiceCollection AddIpRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddApiRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RateLimitSettings>(configuration.GetSection(RateLimitSettings.SectionName));
 
@@ -32,8 +33,9 @@ public static class RateLimitPolicies
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
             // Each policy keeps its own counters, so login attempts do not use up the vote allowance.
-            options.AddPolicy(Votes, context => PerClientIp(context, settings => settings.Votes));
-            options.AddPolicy(Auth, context => PerClientIp(context, settings => settings.Auth));
+            // Votes are counted per signed-in user: they all arrive from the frontend server, so an IP limit would be shared by every voter.
+            options.AddPolicy(Votes, context => FixedWindow(context, UserOrClientIp(context), settings => settings.Votes));
+            options.AddPolicy(Auth, context => FixedWindow(context, ClientIp(context), settings => settings.Auth));
 
             options.OnRejected = (rejection, _) =>
             {
@@ -57,11 +59,15 @@ public static class RateLimitPolicies
 
     private static string SanitizeForLog(string? value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Replace("\r", string.Empty).Replace("\n", string.Empty);
 
-    private static RateLimitPartition<string> PerClientIp(HttpContext context, Func<RateLimitSettings, FixedWindowSettings> select)
+    // The prefixes keep a user id from ever sharing a counter with an address.
+    private static string UserOrClientIp(HttpContext context) =>
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId ? $"user:{userId}" : $"ip:{ClientIp(context)}";
+
+    private static RateLimitPartition<string> FixedWindow(HttpContext context, string partitionKey, Func<RateLimitSettings, FixedWindowSettings> select)
     {
         var settings = select(context.RequestServices.GetRequiredService<IOptions<RateLimitSettings>>().Value);
 
-        return RateLimitPartition.GetFixedWindowLimiter(ClientIp(context), _ => new FixedWindowRateLimiterOptions
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = settings.PermitLimit,
             Window = TimeSpan.FromSeconds(settings.WindowSeconds),
