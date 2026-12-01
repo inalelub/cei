@@ -82,6 +82,33 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
     }
 
+    [Fact]
+    public async Task Vote_LimitIsCountedPerUserNotPerIp()
+    {
+        // Every vote reaches the API from the frontend server, so voters sharing an address must not share a limit.
+        await using var limited = factory.WithRateLimits(votes: 1, auth: 100);
+        using var firstVoter = await SignInNewVoter(limited);
+        using var secondVoter = await SignInNewVoter(limited);
+
+        var first = await firstVoter.PostAsync("/api/voting/vote?partyId=999999", null);
+        var firstAgain = await firstVoter.PostAsync("/api/voting/vote?partyId=999999", null);
+        var second = await secondVoter.PostAsync("/api/voting/vote?partyId=999999", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, firstAgain.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
+    }
+
+    private static async Task<HttpClient> SignInNewVoter(WebApplicationFactory<Program> app)
+    {
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var email = $"ratelimit-{Guid.NewGuid():N}@example.test";
+        await CreateConfirmedUser(app, email);
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { userName = email, password = Password });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        return client;
+    }
+
     private static async Task CreateConfirmedUser(WebApplicationFactory<Program> app, string email)
     {
         using var scope = app.Services.CreateScope();

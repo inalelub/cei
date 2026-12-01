@@ -28,7 +28,7 @@ The Next.js frontend for the CEI voting portal. It provides user registration, l
 
 ## API Contract
 
-The frontend communicates with the backend API at `http://localhost:5102` by default. Set `NEXT_PUBLIC_API_BASE_URL` to change it.
+Only the Next.js server calls the backend API; the browser does not. The API address defaults to `http://localhost:5102`. Set `API_INTERNAL_BASE_URL` to change it. It is read when the app runs, so changing it does not require a rebuild.
 
 ### Authentication (`/api/auth`)
 
@@ -40,7 +40,7 @@ The frontend communicates with the backend API at `http://localhost:5102` by def
 - **GET** `/api/voting/parties` — Fetch available parties (each item includes `id` and `name`, also accepts `partyId`/`partyName`)
 - **POST** `/api/voting/vote?partyId={id}` — Cast a vote for a party
 
-Voting endpoints require the authenticated session cookie. When the frontend and API run on different origins, the API's CORS policy must allow the frontend origin with credentials. For local development this is `http://localhost:3000`. Do not use a wildcard origin with credentialed requests.
+Voting endpoints require the authenticated session cookie. Server components load the parties and a server action casts the vote, both forwarding the user's cookie to the API.
 
 ## Prerequisites
 
@@ -61,7 +61,7 @@ bun install
 Create a `.env.local` file to override the default:
 
 ```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:5102
+API_INTERNAL_BASE_URL=http://localhost:5102
 ```
 
 ### Run the dev server
@@ -89,12 +89,15 @@ frontend/
 │   ├── home/              # Landing page sections
 │   ├── page-shell.tsx     # Page chrome: header, centered column, footer
 │   ├── panel.tsx          # White content panel (Panel, PanelHeader)
+│   ├── loading-status.tsx # Spinner shown while server data loads
 │   ├── form-fields.tsx    # TextField, PasswordField, SubmitButton, FormAlert
 │   ├── login-form.tsx     # Login form
 │   ├── register-form.tsx  # Registration form
 │   └── party-list.tsx     # Party listing component
 ├── lib/                   # Utilities and API helpers
-│   ├── api.ts             # Backend API client
+│   ├── api.ts             # Backend API base URL
+│   ├── parties.ts         # Server-side party loading
+│   ├── session.ts         # Current user and session helpers
 │   ├── definitions.ts     # Type definitions and form schemas
 │   └── utils.ts           # General utilities
 ├── public/                # Static assets
@@ -115,4 +118,4 @@ frontend/
 
 ## Authentication
 
-The frontend sends login and registration requests to the backend. Login forwards the API's session cookie to the browser. Party and voting requests include that cookie. All voting routes enforce authentication and prevent duplicate votes on the backend side.
+The frontend sends login and registration requests to the backend. Login forwards the API's session cookie to the browser. The Next.js server forwards that cookie on party and voting requests. All voting routes enforce authentication and prevent duplicate votes on the backend side.

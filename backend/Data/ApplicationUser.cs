@@ -18,6 +18,9 @@ public sealed class ApplicationUser : IdentityUser
     [RegularExpression(@"^[a-zA-Z\-éèêëÉÈÊË\s]+$", ErrorMessage = "Only letters, hyphens and spaces allowed")]
     public string LastName { get; set; }
 
+    // Exactly 10 digits. `\z` rejects a trailing newline, which `$` would allow.
+    public const string PhoneNumberPattern = @"^[0-9]{10}\z";
+
     public bool HasVoted { get; set; }
 
     public Address? Address { get; set; }

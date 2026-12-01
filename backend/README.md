@@ -23,7 +23,7 @@ Registration, login, email confirmation, and password recovery are public. Logou
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/auth/register` | Register a new user (requires `Email`, `Password`, `FirstName`, `LastName`, `IdentityNumber`; optional `UserName`, `PhoneNumber`, `Address`) |
+| POST | `/api/auth/register` | Register a new user (requires `Email`, `Password`, `FirstName`, `LastName`, `IdentityNumber`, `PhoneNumber` (10 digits); optional `UserName`, `Address`) |
 | POST | `/api/auth/login` | Authenticate (requires `UserName`, `Password`; email must be confirmed) |
 | POST | `/api/auth/logout` | Sign out (requires auth) |
 | GET | `/api/auth/confirm-email` | Confirm email via `?email={email}&token={token}` |

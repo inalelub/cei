@@ -33,6 +33,33 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         Assert.NotNull(await userManager.FindByEmailAsync(email));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("012345678")]
+    [InlineData("01234567890")]
+    [InlineData("01234abcde")]
+    [InlineData("0123456789\n")]
+    public async Task Register_ReturnsBadRequestForInvalidPhoneNumber(string? phoneNumber)
+    {
+        using var client = factory.CreateTestClient();
+        var email = UniqueEmail();
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email,
+            userName = email,
+            firstName = "Test",
+            lastName = "Voter",
+            identityNumber = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
+            phoneNumber,
+            password = InitialPassword
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(factory.EmailSender.Messages, message => message.To == email);
+    }
+
     [Fact]
     public async Task Register_ReturnsBadRequestForDuplicateEmail()
     {

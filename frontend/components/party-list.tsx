@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import Image from 'next/image'
-import { useEffect, useId, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useId, useMemo, useState, useTransition } from "react";
 import { ArrowRight, ArrowUpRight, Lock, RotateCw, Search, WifiOff, TriangleAlert } from "lucide-react";
-import { API_BASE_URL } from "@/lib/api";
 import type { PartyDefinition } from "@/lib/definitions";
-import preloader from '@/assets/preloader.gif'
+import type { PartiesError, PartiesResult } from "@/lib/parties";
 
-type LoadError = "network" | "unauthorized" | "server";
-
-const errorCopy: Record<Exclude<LoadError, "unauthorized">, { title: string; body: string }> = {
+const errorCopy: Record<Exclude<PartiesError, "unauthorized">, { title: string; body: string }> = {
   network: {
     title: "We couldn't reach the server",
     body: "Check your internet connection, then try again. If you're online, the service may be temporarily unavailable.",
@@ -50,65 +47,18 @@ function PartyMonogram({ party, tone }: { party: PartyDefinition; tone: string }
   );
 }
 
-export function PartyList() {
+export function PartyList({ result }: { result: PartiesResult }) {
 
   const id = useId();
-  const [parties, setParties] = useState<PartyDefinition[]>([]);
-  const [error, setError] = useState<LoadError | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
+  const [isRetrying, startRetry] = useTransition();
   const [query, setQuery] = useState("");
-  const [attempt, setAttempt] = useState(0); // Bumped by "Try again" to re-run the fetch effect.
+  const { error } = result;
+  const parties = useMemo(() => result.parties ?? [], [result.parties]);
 
-
-  useEffect(() => {
-
-    const controller = new AbortController();
-
-    async function loadParties() {
-
-      let response: Response;
-
-      try {
-        response = await fetch(`${API_BASE_URL}/api/voting/parties`, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-      } catch {
-        // fetch only rejects when no response arrived at all (offline, server down, CORS),
-        // e.g. Firefox's "NetworkError when attempting to fetch resource."
-        if (!controller.signal.aborted) {
-          setError("network");
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      if (controller.signal.aborted) return;
-
-      if (!response.ok) {
-        setError(response.status === 401 || response.status === 403 ? "unauthorized" : "server");
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        setParties(await response.json() as PartyDefinition[]);
-      } catch {
-        if (!controller.signal.aborted) setError("server");
-      } finally {
-        if (!controller.signal.aborted) setIsLoading(false);
-      }
-    }
-
-    void loadParties();
-    return () => controller.abort();
-
-  }, [attempt]);
-
+  // Re-renders the server page, which fetches the parties again.
   function retry() {
-    setError(null);
-    setIsLoading(true);
-    setAttempt((n) => n + 1);
+    startRetry(() => router.refresh());
   }
 
   const visibleParties = useMemo(() => {
@@ -119,15 +69,6 @@ export function PartyList() {
       .filter(({ party }) =>
         partyName(party).toLowerCase().includes(term) || String(party.partyAbbreviation ?? "").toLowerCase().includes(term));
   }, [parties, query]);
-
-  if (isLoading) {
-    return (
-      <div role="status" className="flex flex-col items-center justify-center gap-3 py-16">
-        <Image src={preloader} alt="" unoptimized priority className="h-16 w-auto" />
-        <p className="text-sm text-cei-gray">Loading parties…</p>
-      </div>
-    );
-  }
 
   if (error === "unauthorized") {
     return (
@@ -152,9 +93,10 @@ export function PartyList() {
         <button
           type="button"
           onClick={retry}
-          className="mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-control bg-cei-blue px-5 text-sm font-semibold tracking-[0.03em] text-white uppercase shadow-[0_2px_2px_#00000024,0_1px_5px_#0000001f] hover:bg-cei-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cei-blue"
+          disabled={isRetrying}
+          className="mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-control bg-cei-blue px-5 text-sm font-semibold tracking-[0.03em] text-white uppercase shadow-[0_2px_2px_#00000024,0_1px_5px_#0000001f] hover:bg-cei-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cei-blue disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <RotateCw className="size-4" aria-hidden /> Try again
+          <RotateCw className="size-4" aria-hidden /> {isRetrying ? "Retrying…" : "Try again"}
         </button>
       </div>
     );

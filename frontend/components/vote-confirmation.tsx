@@ -1,109 +1,36 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { startTransition, useActionState } from "react";
 import { ArrowLeft, CheckCircle2, Lock, TriangleAlert } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/panel";
-import { API_BASE_URL } from "@/lib/api";
+import { castVote, type VoteState } from "@/app/actions/vote";
 import type { PartyDefinition } from "@/lib/definitions";
-import preloader from "@/assets/preloader.gif";
+import type { PartiesError } from "@/lib/parties";
 
-/** Loads the chosen party and casts the vote from the browser. The page around it is a server component. */
-export function VoteConfirmation({ partyId }: { partyId: string }) {
-  const router = useRouter();
-  const [party, setParty] = useState<PartyDefinition | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+type LoadError = PartiesError | "not-found";
 
-  useEffect(() => {
-    const controller = new AbortController();
+const loadErrorCopy: Record<LoadError, string> = {
+  network: "We could not reach the server. Please try again shortly.",
+  unauthorized: "Sign in to cast your vote.",
+  server: "The selected party could not be loaded.",
+  "not-found": "The selected party could not be found.",
+};
 
-    async function loadParty() {
-      let response: Response;
+const initialState: VoteState = { error: null };
 
-      try {
-        response = await fetch(`${API_BASE_URL}/api/voting/parties`, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-      } catch {
-        // fetch only rejects when no response arrived at all (offline, server down, CORS).
-        if (!controller.signal.aborted) {
-          setError("We could not reach the server. Please try again shortly.");
-          setIsLoading(false);
-        }
-        return;
-      }
+type VoteConfirmationProps = {
+  partyId: string;
+  party: PartyDefinition | null;
+  loadError: LoadError | null;
+};
 
-      if (controller.signal.aborted) return;
-
-      if (!response.ok) {
-        setError(response.status === 401 || response.status === 403
-          ? "Sign in to cast your vote."
-          : "The selected party could not be loaded.");
-        setIsLoading(false);
-        return;
-      }
-
-      let parties: PartyDefinition[];
-      try {
-        parties = await response.json() as PartyDefinition[];
-      } catch {
-        if (!controller.signal.aborted) {
-          setError("The selected party could not be loaded.");
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      if (controller.signal.aborted) return;
-
-      const selectedParty = parties.find((item) => String(item.id) === partyId);
-      if (selectedParty) setParty(selectedParty);
-      else setError("The selected party could not be found.");
-      setIsLoading(false);
-    }
-
-    void loadParty();
-    return () => controller.abort();
-  }, [partyId]);
-
-  async function castVote() {
-    setIsSubmitting(true);
-    setError(null);
-
-    let response: Response;
-
-    try {
-      response = await fetch(`${API_BASE_URL}/api/voting/vote?partyId=${encodeURIComponent(partyId)}`, {
-        method: "POST",
-        credentials: "include",
-      });
-    } catch {
-      // fetch only rejects when no response arrived at all (offline, server down, CORS).
-      setError("We could not reach the server. Please try again shortly.");
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (!response.ok) {
-      if (response.status === 409) {
-        setError("Our records show that you have already voted.");
-      } else if (response.status === 401 || response.status === 403) {
-        setError("Sign in to cast your vote.");
-      } else {
-        setError("Your vote could not be submitted. Please try again.");
-      }
-      setIsSubmitting(false);
-      return;
-    }
-
-    // Keep isSubmitting true so the button can't be pressed again.
-    router.push("/thank-you");
-  }
+/** Shows the chosen party and casts the vote through a server action. */
+export function VoteConfirmation({ partyId, party, loadError }: VoteConfirmationProps) {
+  // `isSubmitting` stays true through the redirect, so the button can't be pressed again.
+  const [state, submitVote, isSubmitting] = useActionState(castVote, initialState);
+  const error = loadError ? loadErrorCopy[loadError] : state.error;
+  const signInRequired = loadError === "unauthorized" || state.signInRequired;
 
   const name = party ? (party.partyName ?? party.name ?? `Party ${party.id}`) : "";
 
@@ -115,12 +42,7 @@ export function VoteConfirmation({ partyId }: { partyId: string }) {
         description="Review your choice before it is cast."
       />
 
-      {isLoading ? (
-        <div role="status" className="flex flex-col items-center justify-center gap-3 py-10">
-          <Image src={preloader} alt="" unoptimized priority className="h-16 w-auto" />
-          <p className="text-sm text-cei-gray">Loading party…</p>
-        </div>
-      ) : party ? (
+      {party ? (
         <>
           <div className="flex items-center gap-4 rounded-card border border-cei-border bg-cei-stat-grey px-4 py-4">
             {party.logoUrl ? (
@@ -146,7 +68,7 @@ export function VoteConfirmation({ partyId }: { partyId: string }) {
           {error && (
             <p role="alert" className="mt-4 rounded-control bg-cei-error-tint px-3.5 py-3 text-sm font-medium text-cei-error">
               {error}{" "}
-              {error === "Sign in to cast your vote." && (
+              {signInRequired && (
                 <Link href="/login" className="font-semibold underline">Sign in</Link>
               )}
             </p>
@@ -161,7 +83,7 @@ export function VoteConfirmation({ partyId }: { partyId: string }) {
             </Link>
             <button
               type="button"
-              onClick={castVote}
+              onClick={() => startTransition(() => submitVote(partyId))}
               disabled={isSubmitting}
               className="inline-flex h-10 items-center justify-center rounded-control bg-cei-blue px-5 text-sm font-semibold tracking-[0.03em] text-white uppercase shadow-[0_2px_2px_#00000024,0_1px_5px_#0000001f] hover:bg-cei-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cei-blue disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -181,7 +103,7 @@ export function VoteConfirmation({ partyId }: { partyId: string }) {
           </span>
           <p className="max-w-md text-sm text-cei-gray">{error}</p>
           <div className="flex gap-4 text-sm font-semibold">
-            {error === "Sign in to cast your vote." && (
+            {signInRequired && (
               <Link href="/login" className="text-cei-blue hover:underline">Sign in</Link>
             )}
             <Link href="/parties" className="text-cei-blue hover:underline">Return to parties</Link>
