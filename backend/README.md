@@ -29,7 +29,7 @@ Registration, login, email confirmation, and password recovery are public. Logou
 | GET | `/api/auth/confirm-email` | Confirm email via `?email={email}&token={token}` |
 | POST | `/api/auth/resend-confirmation` | Resend the confirmation email |
 | POST | `/api/auth/forgot-password` | Send a password reset link |
-| GET | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in body |
+| POST | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in the body. Failures include Identity error `codes` (for example `InvalidToken`) |
 | GET | `/api/auth/me` | Get the authenticated user's profile |
 
 ### Voting (`/api/voting`)
@@ -73,7 +73,7 @@ dotnet ef database update --project backend/backend.csproj
 ### 3. Run the API
 
 ```bash
-dotnet run --project backend/backend.csproj --launch-profile Development
+dotnet run --project backend/backend.csproj --launch-profile http
 ```
 
 The API starts at `http://localhost:5102`.
@@ -144,6 +144,16 @@ The API uses ASP.NET Identity with cookie-based sessions:
 - A confirmation email is sent; the account cannot log in until confirmed
 - Login returns an authentication cookie used for subsequent requests
 - Each user can vote exactly once — the API enforces this at the database level
+
+## Email links
+
+The confirmation and password reset emails contain a link to a page on the website (`/confirm-email` and `/reset-password`), built from the `Frontend:BaseUrl` setting. It must be the public address of the website, for example `http://localhost:3000` locally or `https://vote.example.org` when deployed. The API refuses to start without a valid value.
+
+- `dotnet run` and the tests read it from `appsettings.Development.json`. The `http` and `https` launch profiles set `ASPNETCORE_ENVIRONMENT=Development`; without it the API runs as `Production` and this file is not loaded.
+- Docker Compose and Aspire set it through the `Frontend__BaseUrl` environment variable.
+- Elsewhere (for example Azure), set `Frontend__BaseUrl` yourself.
+
+The links expire after 15 minutes.
 
 ## CORS
 

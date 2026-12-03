@@ -1,0 +1,174 @@
+# How the CEI voting portal works
+
+This page follows a voter through the website, and shows which page opens at each step, which part of the system does the work, and which files to open if you want to change something. The diagrams use [Mermaid](https://mermaid.js.org/), which GitHub renders.
+
+- [The big picture](#the-big-picture)
+- [1. Register and confirm your email](#1-register-and-confirm-your-email)
+- [2. Sign in](#2-sign-in)
+- [3. Forgot your password](#3-forgot-your-password)
+- [4. Vote](#4-vote)
+- [Page map](#page-map)
+- [Rules to know before contributing](#rules-to-know-before-contributing)
+
+## The big picture
+
+The browser only ever talks to the **Next.js frontend**. The frontend's server talks to the **API**. The API is the only part that touches the database and sends email.
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|"pages, forms"| F["Next.js frontend<br/>server components, server actions, route handlers"]
+    F -->|"API_INTERNAL_BASE_URL<br/>sends the login cookie along"| A["ASP.NET Core API"]
+    A --> D[("SQL Server")]
+    A -->|"SMTP"| M["Mailpit in development<br/>a real mail server in production"]
+    M -.->|"email with a link to a website page,<br/>built from Frontend:BaseUrl"| B
+```
+
+Two settings connect the pieces. They point in opposite directions:
+
+| Setting | Lives in | What it is |
+|---|---|---|
+| `API_INTERNAL_BASE_URL` | the frontend | Where the frontend's **server** finds the API. Can be a private address. |
+| `Frontend:BaseUrl` | the API | The **public address of the website**, used for the links in emails. |
+
+## 1. Register and confirm your email
+
+You cannot sign in until your email is confirmed.
+
+```mermaid
+sequenceDiagram
+    actor U as Voter
+    participant W as Website
+    participant A as API
+    participant M as Email
+
+    U->>W: Opens /register and submits the form
+    W->>A: POST /api/auth/register
+    A->>A: Checks ID number, age 18+, phone number
+    A->>M: Sends "Confirm your email" with a link to /confirm-email
+    A-->>W: 201 Created
+    W-->>U: Shows /reg-success ("check your email")
+    U->>M: Opens the email and clicks "Confirm my email"
+    M->>W: GET /confirm-email?email=…&token=…
+    W->>A: GET /api/auth/confirm-email
+    alt Link is valid
+        W-->>U: Redirects to /email-confirmed, then "Go to sign in"
+    else Link is invalid, expired or the API is unreachable
+        W-->>U: Redirects to /email-confirmation-failed
+    end
+```
+
+- The link works for **15 minutes**.
+- `/confirm-email` is a *route handler*: it has no page of its own. It confirms the account, then redirects, so the token does not stay in the address bar.
+- There is no "resend the email" button on the website yet ([#61](https://github.com/inalelub/cei/issues/61)). The API endpoint exists.
+
+## 2. Sign in
+
+```mermaid
+flowchart TD
+    L["/login"] -->|"submit"| S{"API answer"}
+    S -->|"200: password correct"| C["The website saves the login cookie in the browser"]
+    C --> LS["/log-success"]
+    LS -->|"View parties"| P["/parties"]
+    S -->|"401"| E1["'Invalid username or password' on /login"]
+    S -->|"403: email not confirmed"| E2["'Confirm your email address before signing in' on /login"]
+    S -->|"anything else, such as too many requests"| E3["'Login failed. Please try again' on /login"]
+    L -->|"Forgot your password?"| FP["/forgot-password"]
+    L -->|"Register to vote"| R["/register"]
+```
+
+The API answers a login with a **cookie**. The website's server stores it in the browser and sends it back to the API on every later request that needs a signed-in user (the ballot, voting, the profile). When signed in, the site header shows an account menu with **My profile**, the ballot and **Sign out**. Sign out deletes the cookie and goes to `/`.
+
+## 3. Forgot your password
+
+Two pages, joined by an email.
+
+```mermaid
+sequenceDiagram
+    actor U as Voter
+    participant W as Website
+    participant A as API
+    participant M as Email
+
+    U->>W: "Forgot your password?" opens /forgot-password
+    U->>W: Enters their email address
+    W->>A: POST /api/auth/forgot-password
+    A->>M: Sends "Reset your password" with a link to /reset-password
+    W-->>U: "Check your email" (the same message even if the address is unknown)
+    U->>M: Opens the email and clicks "Reset my password"
+    M->>W: Opens /reset-password?email=…&token=…
+    U->>W: Chooses a new password and confirms it
+    W->>A: POST /api/auth/reset-password (email and token in the URL, password in the body)
+    alt Success
+        W-->>U: "Password changed" with a link to /login
+    else Link invalid, expired or already used
+        W-->>U: "This link doesn't work" with a link to request a new one
+    else Password breaks the rules, or too many attempts
+        W-->>U: Message on the form
+    end
+```
+
+- The link works for **15 minutes** and only once.
+- The new password must follow the same rules as registration: at least 8 characters, with an uppercase letter, a lowercase letter, a number and a special character.
+- An unknown email and a bad link show the same message, so the page does not reveal who has an account.
+
+## 4. Vote
+
+Anyone can see the home page. Voting needs a signed-in voter who has not voted yet.
+
+```mermaid
+flowchart TD
+    H["/ (home)"] --> P
+    P["/parties<br/>the ballot"] -->|"pick a party"| V["/vote/{partyId}<br/>review your choice"]
+    V -->|"Confirm vote"| ACT{"API answer"}
+    ACT -->|"201: vote recorded"| T["/thank-you"]
+    ACT -->|"409: already voted"| E1["'Our records show that you have already voted' on /vote"]
+    ACT -->|"not signed in"| E2["'Sign in to cast your vote' on /vote"]
+    ACT -->|"any other error, such as too many requests"| E3["'Your vote could not be submitted' on /vote"]
+    P -.->|"not signed in"| LG["/login"]
+    P -.->|"already voted"| PR["/profile"]
+    V -.->|"not signed in"| LG
+    V -.->|"already voted"| PR
+    PR["/profile<br/>account details and voting status"] -->|"hasn't voted"| P
+```
+
+- `/parties` and `/vote/{partyId}` call `requireVoterWhoHasNotVoted()` ([lib/session.ts](../frontend/lib/session.ts)). It sends signed-out visitors to `/login` and people who already voted to `/profile`.
+- The API enforces **one vote per user** itself. The frontend checks are only for a good experience.
+- Votes are anonymous: the database records that a user has voted, but not which party they chose.
+
+## Page map
+
+| Page | What it does | Where it is |
+|---|---|---|
+| `/` | Landing page with election information and results | [app/page.tsx](../frontend/app/page.tsx) |
+| `/register` | Registration form | [app/register](../frontend/app/register), [components/register-form.tsx](../frontend/components/register-form.tsx) |
+| `/reg-success` | "Check your email" | [app/reg-success](../frontend/app/reg-success) |
+| `/confirm-email` | Route handler: confirms the account and redirects | [app/confirm-email/route.ts](../frontend/app/confirm-email/route.ts) |
+| `/email-confirmed` | Confirmation succeeded | [app/email-confirmed](../frontend/app/email-confirmed) |
+| `/email-confirmation-failed` | Link invalid or expired | [app/email-confirmation-failed](../frontend/app/email-confirmation-failed) |
+| `/login` | Sign-in form | [app/login](../frontend/app/login), [components/login-form.tsx](../frontend/components/login-form.tsx) |
+| `/log-success` | "You're signed in" | [app/log-success](../frontend/app/log-success) |
+| `/forgot-password` | Ask for a reset email | [app/forgot-password](../frontend/app/forgot-password), [components/forgot-password-form.tsx](../frontend/components/forgot-password-form.tsx) |
+| `/reset-password` | Choose a new password | [app/reset-password](../frontend/app/reset-password), [components/reset-password-form.tsx](../frontend/components/reset-password-form.tsx) |
+| `/parties` | The ballot | [app/parties](../frontend/app/parties), [components/party-list.tsx](../frontend/components/party-list.tsx) |
+| `/vote/{partyId}` | Review and confirm your choice | [app/vote/[partyId]](../frontend/app/vote/%5BpartyId%5D), [components/vote-confirmation.tsx](../frontend/components/vote-confirmation.tsx) |
+| `/thank-you` | Vote recorded | [app/thank-you](../frontend/app/thank-you) |
+| `/profile` | Account details and voting status | [app/profile](../frontend/app/profile) |
+
+Where the work happens:
+
+| What | Where |
+|---|---|
+| Calls to the API from forms (register, sign in, reset, vote) | [frontend/app/actions](../frontend/app/actions) |
+| Reading the signed-in user, cookie handling | [frontend/lib/session.ts](../frontend/lib/session.ts) |
+| Form rules (what the website checks before calling the API) | [frontend/lib/definitions.ts](../frontend/lib/definitions.ts) |
+| API endpoints for accounts | [backend/Endpoints/IdentityEndpoints.cs](../backend/Endpoints/IdentityEndpoints.cs) |
+| API endpoints for voting | [backend/Endpoints/VotingEndpoints.cs](../backend/Endpoints/VotingEndpoints.cs) |
+| The emails and their links | [backend/Services/EmailLinks.cs](../backend/Services/EmailLinks.cs) |
+
+## Rules to know before contributing
+
+- **The browser never calls the API.** Pages, server actions and route handlers call it from the Next.js server. New API calls belong there too.
+- **Emails link to website pages, never to API addresses.** Add a page, then point the email at it with `EmailLinks`.
+- **Don't change data while a page renders.** Do it in a server action or a route handler.
+- **This version of Next.js has breaking changes.** Read the matching guide in `frontend/node_modules/next/dist/docs/` before writing frontend code (see [frontend/AGENTS.md](../frontend/AGENTS.md)).
+- To try the whole flow locally, run `aspire run` (see the [README](../README.md)) and read the emails in Mailpit.

@@ -7,6 +7,7 @@ using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace backend.Endpoints;
 
@@ -27,9 +28,10 @@ public static class IdentityEndpoints
         group.MapGet("/me", GetUser);
         return;
 
-        static async Task<IResult> Register(UserManager<ApplicationUser> userManager, IEmailSender emailSender, [FromBody] RegisterDto dto, ILogger<ApplicationUser> logger)
+        static async Task<IResult> Register(UserManager<ApplicationUser> userManager, IEmailSender emailSender, IOptions<FrontendSettings> frontend, [FromBody] RegisterDto dto, ILogger<ApplicationUser> logger)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            
             if (!Regex.IsMatch(dto.IdentityNumber, ApplicationUser.IdentityNumberPattern) || !IdentityNumberParser.TryGetBirthDate(dto.IdentityNumber, today, out var birthDate))
             {
                 logger.LogWarning("Registration rejected: invalid ID number format.");
@@ -70,16 +72,15 @@ public static class IdentityEndpoints
             };
 
             var result = await userManager.CreateAsync(user, dto.Password);
+            
             if (!result.Succeeded)
             {
                 logger.LogError("Failed to create user.");
                 return TypedResults.BadRequest(result.Errors);
             }
 
-            // TODO: In production use an absolute URL for the confirmation link, e.g., https://yourdomain.com/api/auth/confirm-email
             var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
-            var link = $"http://localhost:5102/api/auth/confirm-email?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(token)}";
-            var message = $"Please confirm your email: {link}";
+            var message = EmailLinks.ConfirmationEmail(frontend.Value.BaseUrl, user.Email, token);
 
             await emailSender.SendEmailAsync(user.Email, subject: "Confirm your email", htmlMessage: message);
 
@@ -153,7 +154,7 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Email confirmed successfully." });
         }
 
-        static async Task<IResult> ResendConfirmation(UserManager<ApplicationUser> userManager, IEmailSender emailSender, [FromBody] ResendConfirmationDto dto, ILogger<ApplicationUser> logger)
+        static async Task<IResult> ResendConfirmation(UserManager<ApplicationUser> userManager, IEmailSender emailSender, IOptions<FrontendSettings> frontend, [FromBody] ResendConfirmationDto dto, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.FindByEmailAsync(dto.Email);
             if (user == null)
@@ -165,10 +166,8 @@ public static class IdentityEndpoints
                     detail: "No account exists for the provided email address.");
             }
 
-            // TODO: In production use an absolute URL for the confirmation link, e.g., https://yourdomain.com/api/auth/confirm-email
             var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
-            var link = $"http://localhost:5102/api/auth/confirm-email?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
-            var message = $"Please confirm your email: {link}";
+            var message = EmailLinks.ConfirmationEmail(frontend.Value.BaseUrl, user.Email!, token);
 
             await emailSender.SendEmailAsync(user.Email!, subject: "Confirm your email", htmlMessage: message);
 
@@ -176,7 +175,7 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Confirmation email resent." });
         }
 
-        static async Task<IResult> ForgotPassword(UserManager<ApplicationUser> userManager, IEmailSender emailSender, [FromBody] ForgotPasswordDto dto, ILogger<ApplicationUser> logger)
+        static async Task<IResult> ForgotPassword(UserManager<ApplicationUser> userManager, IEmailSender emailSender, IOptions<FrontendSettings> frontend, [FromBody] ForgotPasswordDto dto, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.FindByEmailAsync(dto.Email);
             if (user == null)
@@ -188,10 +187,8 @@ public static class IdentityEndpoints
                     detail: "No account exists for the provided email address.");
             }
 
-            // TODO: In production use an absolute URL for the reset link, e.g., https://yourdomain.com/api/auth/reset-password
             var token = await userManager.GeneratePasswordResetTokenAsync(user);
-            var link = $"http://localhost:5102/api/auth/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
-            var message = $"Can you please click the following link to reset your password: {link}";
+            var message = EmailLinks.PasswordResetEmail(frontend.Value.BaseUrl, user.Email!, token);
 
             await emailSender.SendEmailAsync(user.Email!, subject: "Reset your password", htmlMessage: message);
             logger.LogInformation("Password reset email sent to user {UserId}.", user.Id);
@@ -219,7 +216,9 @@ public static class IdentityEndpoints
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "Password reset failed",
-                    detail: string.Join(" ", result.Errors.Select(error => error.Description)));
+                    detail: string.Join(" ", result.Errors.Select(error => error.Description)),
+                    // Lets the website tell a bad link ("InvalidToken") from a password that breaks the rules ("Password…").
+                    extensions: new Dictionary<string, object?> { ["codes"] = result.Errors.Select(error => error.Code).ToArray() });
             }
 
             logger.LogInformation("Password for user {UserId} reset successfully.", user.Id);
