@@ -6,6 +6,8 @@ import {
     RegisterFormScheme,
     LoginFormState,
     ForgotPasswordFormState,
+    ResetPasswordFormState,
+    ResetPasswordFormScheme,
 } from "@/lib/definitions";
 import * as z from 'zod'
 import { redirect } from "next/navigation";
@@ -203,6 +205,54 @@ export async function forgotPassword(prevState: ForgotPasswordFormState, formDat
     return {
         error: problem?.detail ?? problem?.title ?? 'We could not send the reset link. Please try again.',
         email,
+    }
+}
+
+/**
+ * Sets a new password using the email and token from the reset link.
+ * They are bound to the action by the page (`resetPassword.bind(null, email, token)`) instead of being form fields.
+ */
+export async function resetPassword(
+    email: string,
+    token: string,
+    prevState: ResetPasswordFormState,
+    formData: FormData,
+): Promise<ResetPasswordFormState> {
+    const validatedForm = ResetPasswordFormScheme.safeParse(Object.fromEntries(formData))
+
+    if (!validatedForm.success) {
+        return { errors: validatedForm.error.flatten().fieldErrors }
+    }
+
+    let response: Response
+
+    try {
+        const query = new URLSearchParams({ email, token })
+        response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/reset-password?${query}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ newPassword: validatedForm.data.password }),
+            cache: 'no-store',
+        })
+    } catch {
+        return { message: 'We could not reach the server. Please try again shortly.' }
+    }
+
+    if (response.ok) return { done: true }
+
+    if (response.status === 429) {
+        return { message: 'Too many attempts. Please wait a minute and try again.' }
+    }
+
+    // An unknown email gets the same answer as a bad token, so this page doesn't reveal which emails are registered.
+    if (response.status === 404) return { invalidLink: true }
+
+    const problem = await readJson<ProblemDetails & { codes?: string[] }>(response)
+
+    if (response.status === 400 && problem?.codes?.includes('InvalidToken')) return { invalidLink: true }
+
+    return {
+        message: problem?.detail ?? problem?.title ?? 'We could not reset your password. Please try again.',
     }
 }
 
