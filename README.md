@@ -74,6 +74,30 @@ dotnet ef database update --project backend/backend.csproj
 
 See the [backend](backend/README.md) and [frontend](frontend/README.md) READMEs for standalone instructions.
 
+## How the application works
+
+New here? [Application Flow Documentation](docs/APP-FLOW.md) follows a voter through registration, email confirmation, sign in, password reset and voting, with diagrams showing which page opens at each step and which files to change.
+
+## Email links
+
+Confirmation and password reset emails link to pages on the **website**, not to the API:
+
+| Email | Link |
+|---|---|
+| Confirm your email | `{Frontend:BaseUrl}/confirm-email?email=…&token=…` |
+| Reset your password | `{Frontend:BaseUrl}/reset-password?email=…&token=…` |
+
+`Frontend:BaseUrl` is the address people open in their browser. It is not the API address and not an internal container address. The API refuses to start without a valid value (an absolute `http` or `https` URL).
+
+| Where the API runs | Where the value comes from |
+|---|---|
+| `dotnet run` and tests | `backend/appsettings.Development.json` (`http://localhost:3000`) |
+| Docker Compose | `Frontend__BaseUrl` in `compose.yaml` |
+| Aspire | `AppHost.cs` passes the frontend's address |
+| Deployed (for example Azure) | Set the `Frontend__BaseUrl` environment variable to the public website address |
+
+The links stop working after 15 minutes.
+
 ## Project Structure
 
 ```
@@ -105,10 +129,10 @@ cei/
 | POST | `/api/auth/register` | Register a new user |
 | POST | `/api/auth/login` | Log in and receive a session cookie |
 | POST | `/api/auth/logout` | Sign out |
-| GET | `/api/auth/confirm-email` | Confirm email address |
+| GET | `/api/auth/confirm-email` | Confirm email address (`?email=…&token=…`; called by the website's `/confirm-email` page) |
 | POST | `/api/auth/resend-confirmation` | Resend confirmation email |
 | POST | `/api/auth/forgot-password` | Request a password reset |
-| GET | `/api/auth/reset-password` | Reset password with token |
+| POST | `/api/auth/reset-password` | Reset password (`?email=…&token=…` from the emailed link, `newPassword` in the body) |
 | GET | `/api/auth/me` | Get the authenticated user's profile |
 
 ### Voting (`/api/voting`)

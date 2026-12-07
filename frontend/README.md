@@ -22,6 +22,10 @@ The Next.js frontend for the CEI voting portal. It provides user registration, l
 | `/login` | Sign in |
 | `/log-success` | Login success |
 | `/forgot-password` | Request a password reset |
+| `/reset-password` | Choose a new password (opened from the reset email: `?email=…&token=…`) |
+| `/confirm-email` | Opened from the confirmation email. Confirms the account through the API, then redirects (no page of its own) |
+| `/email-confirmed` | Shown after the email is confirmed |
+| `/email-confirmation-failed` | Shown when the confirmation link is invalid or expired |
 | `/parties` | Browse available political parties |
 | `/vote/{partyId}` | Review a party and cast a vote |
 | `/thank-you` | Confirmation after a successful vote |
@@ -34,6 +38,9 @@ Only the Next.js server calls the backend API; the browser does not. The API add
 
 - **POST** `/api/auth/register` — Register a new user
 - **POST** `/api/auth/login` — Authenticate and establish a session cookie
+- **POST** `/api/auth/forgot-password` — Email a password reset link
+- **POST** `/api/auth/reset-password?email=…&token=…` — Set a new password (the `/reset-password` page's server action)
+- **GET** `/api/auth/confirm-email?email=…&token=…` — Confirm the account (the `/confirm-email` route)
 
 ### Voting (`/api/voting`)
 
@@ -80,7 +87,11 @@ frontend/
 │   ├── page.tsx           # Landing page
 │   ├── register/          # Registration flow
 │   ├── login/             # Login flow
-│   ├── forgot-password/   # Password recovery
+│   ├── forgot-password/   # Password recovery (request the email)
+│   ├── reset-password/    # Choose a new password (opened from the email)
+│   ├── confirm-email/     # Route handler: confirms the account, then redirects
+│   ├── email-confirmed/   # Confirmation result pages
+│   ├── email-confirmation-failed/
 │   ├── parties/           # Party listing
 │   ├── vote/[partyId]/    # Vote confirmation
 │   └── thank-you/         # Post-vote page
@@ -119,3 +130,12 @@ frontend/
 ## Authentication
 
 The frontend sends login and registration requests to the backend. Login forwards the API's session cookie to the browser. The Next.js server forwards that cookie on party and voting requests. All voting routes enforce authentication and prevent duplicate votes on the backend side.
+
+### Email links
+
+The emails sent by the API link to this app, not to the API (the API builds them from its `Frontend:BaseUrl` setting):
+
+- `/confirm-email?email=…&token=…` asks the API to confirm the account on the server, then redirects to `/email-confirmed` or `/email-confirmation-failed`. The token is not kept in the address bar.
+- `/reset-password?email=…&token=…` shows the new password form. The server action sends the password to the API. A link that is invalid, expired or already used shows a page that offers to request a new one.
+
+Links expire after 15 minutes.

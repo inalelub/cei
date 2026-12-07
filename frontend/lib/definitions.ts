@@ -28,6 +28,24 @@ export function isAtLeast18(birthDate: Date): boolean {
     return birthDate <= cutoff
 }
 
+/** The password rules shared by registration and password reset. Each message completes "Password must …". */
+export const PasswordRulesScheme = z.string()
+    .min(8, { error: 'be at least 8 characters long' })
+    .regex(/[A-Z]/, { error: 'contain an uppercase letter' })
+    .regex(/[a-z]/, { error: 'contain a lowercase letter' })
+    .regex(/[0-9]/, { error: 'contain a number' })
+    .regex(/[^a-zA-Z0-9]/, { error: 'contain a special character' })
+
+export const ResetPasswordFormScheme = z
+    .object({
+        password: PasswordRulesScheme,
+        confirmpassword: z.string(),
+    })
+    .refine((data) => data.password === data.confirmpassword, {
+        path: ['confirmpassword'],
+        error: 'Passwords do not match.',
+    })
+
 export const RegisterFormScheme = z
     .object({
         username: z.string().trim().min(3, { error: 'Username must be at least 3 characters long.' }),
@@ -47,12 +65,7 @@ export const RegisterFormScheme = z
             }, { error: 'You must be at least 18 years old to register.' }),
         phonenumber: z.string().trim()
             .regex(/^\d{10}$/, { error: 'Phone number must be 10 digits.' }),
-        password: z.string()
-            .min(8, { error: 'be at least 8 characters long' })
-            .regex(/[A-Z]/, { error: 'contain an uppercase letter' })
-            .regex(/[a-z]/, { error: 'contain a lowercase letter' })
-            .regex(/[0-9]/, { error: 'contain a number' })
-            .regex(/[^a-zA-Z0-9]/, { error: 'contain a special character' }),
+        password: PasswordRulesScheme,
         confirmpassword: z.string(),
     })
     .refine((data) => data.password === data.confirmpassword, {
@@ -95,6 +108,15 @@ export type ForgotPasswordFormState = {
     email?: string
     /** True once the request is accepted; the form then shows the "check your email" view. */
     sent?: boolean
+}
+
+export type ResetPasswordFormState = {
+    errors?: { password?: string[]; confirmpassword?: string[] }
+    message?: string
+    /** The link in the email is invalid, expired or already used. */
+    invalidLink?: boolean
+    /** The password was changed. */
+    done?: boolean
 }
 
 export type PartyDefinition = {

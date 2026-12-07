@@ -26,6 +26,7 @@ var backend = builder.AddDotnetProject("backend", "../backend/backend.csproj")
     .WithEnvironment("Smtp__Host", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("Smtp__Port", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
     .WithEnvironment("Cors__AllowedOrigins__0", frontend.GetEndpoint("http"))
+    .WithEnvironment("Frontend__BaseUrl", frontend.GetEndpoint("http"))
     .WaitFor(db)
     .WaitFor(mailpit);
 

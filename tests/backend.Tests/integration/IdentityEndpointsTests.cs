@@ -200,6 +200,39 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Register_ConfirmationLinkOpensTheFrontendConfirmPage()
+    {
+        var email = UniqueEmail();
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+
+        await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
+
+        var sentEmail = Assert.Single(factory.EmailSender.Messages);
+        var link = new Uri(ReadEmailLink(sentEmail));
+        Assert.Equal("http://localhost:3000/confirm-email", link.GetLeftPart(UriPartial.Path));
+        Assert.Equal(email, ReadEmailLinkQuery(sentEmail)["email"]);
+        Assert.DoesNotContain("localhost:5102", sentEmail.HtmlMessage);
+        Assert.Contains("<a href=\"http://localhost:3000/confirm-email?", sentEmail.HtmlMessage);
+    }
+
+    [Fact]
+    public async Task ResendConfirmation_ConfirmationLinkOpensTheFrontendConfirmPage()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: false);
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+
+        await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { email });
+
+        var sentEmail = Assert.Single(factory.EmailSender.Messages);
+        var link = new Uri(ReadEmailLink(sentEmail));
+        Assert.Equal("http://localhost:3000/confirm-email", link.GetLeftPart(UriPartial.Path));
+        Assert.Equal(email, ReadEmailLinkQuery(sentEmail)["email"]);
+    }
+
+    [Fact]
     public async Task ResendConfirmation_ReturnsNotFoundForUnknownEmail()
     {
         using var client = factory.CreateTestClient();
@@ -225,6 +258,24 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         var sentEmail = Assert.Single(factory.EmailSender.Messages);
         Assert.Equal(email, sentEmail.To);
         Assert.Equal("Reset your password", sentEmail.Subject);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_ResetLinkOpensTheFrontendResetPage()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+
+        await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
+
+        var sentEmail = Assert.Single(factory.EmailSender.Messages);
+        var link = new Uri(ReadEmailLink(sentEmail));
+        Assert.Equal("http://localhost:3000/reset-password", link.GetLeftPart(UriPartial.Path));
+        Assert.Equal(email, ReadEmailLinkQuery(sentEmail)["email"]);
+        Assert.DoesNotContain("localhost:5102", sentEmail.HtmlMessage);
+        Assert.Contains("<a href=\"http://localhost:3000/reset-password?", sentEmail.HtmlMessage);
     }
 
     [Fact]
@@ -300,6 +351,31 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("InvalidToken", await ReadErrorCodes(response));
+    }
+
+    [Fact]
+    public async Task ResetPassword_ReturnsPasswordErrorCodesForWeakPassword()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+        await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
+        var query = ReadEmailLinkQuery(Assert.Single(factory.EmailSender.Messages));
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/auth/reset-password?email={Uri.EscapeDataString(query["email"])}&token={Uri.EscapeDataString(query["token"])}")
+        {
+            Content = JsonContent.Create(new { newPassword = "weak" })
+        };
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var codes = await ReadErrorCodes(response);
+        Assert.Contains(codes, code => code.StartsWith("Password"));
+        Assert.DoesNotContain("InvalidToken", codes);
     }
 
     [Fact]
@@ -378,9 +454,25 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
 
     private static Dictionary<string, string> ReadEmailLinkQuery(SentEmail email)
     {
-        var match = Regex.Match(email.HtmlMessage, @"https?://[^\s<>]+");
-        Assert.True(match.Success, "Expected the email body to include an absolute link.");
-        return QueryHelpers.ParseQuery(new Uri(match.Value).Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+        var link = ReadEmailLink(email);
+        return QueryHelpers.ParseQuery(new Uri(link).Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+    }
+
+    private static async Task<string[]> ReadErrorCodes(HttpResponseMessage response)
+    {
+        using var body = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        return body.RootElement.GetProperty("codes").EnumerateArray().Select(code => code.GetString()!).ToArray();
+    }
+
+    // Prefers the clickable <a href="…"> (HTML-encoded in the email), and falls back to a plain address in the text.
+    private static string ReadEmailLink(SentEmail email)
+    {
+        var anchor = Regex.Match(email.HtmlMessage, "href=\"([^\"]+)\"");
+        if (anchor.Success) return WebUtility.HtmlDecode(anchor.Groups[1].Value);
+
+        var plain = Regex.Match(email.HtmlMessage, @"https?://[^\s<>]+");
+        Assert.True(plain.Success, "Expected the email body to include an absolute link.");
+        return plain.Value;
     }
     
     private static string UniqueEmail() => $"auth-{Guid.NewGuid():N}@example.test";

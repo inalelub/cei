@@ -12,21 +12,22 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.AddServiceDefaults();
 builder.Services.AddOpenApi();
-builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins")
-    .Get<string[]>() ?? Array.Empty<string>())
-    .AllowAnyHeader()
-    .AllowAnyMethod()
-    .AllowCredentials()));
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>()).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(builder.Configuration["ConnectionStrings:DefaultConnection"])); 
-// Register the core identity services into the DI container (usermanager, siginmanager, etc.)
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddDefaultTokenProviders();
 builder.Services.AddTransient<IEmailSender, EmailSender>();
+builder.Services.AddFrontendSettings(builder.Configuration);
 
-builder.Services.Configure<IdentityOptions>((options =>
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+{
+    options.TokenLifespan = TimeSpan.FromMinutes(15);
+});
+
+builder.Services.Configure<IdentityOptions>(options =>
 {
    options.User.RequireUniqueEmail = true; 
    options.SignIn.RequireConfirmedEmail = true;
-}));
+});
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
