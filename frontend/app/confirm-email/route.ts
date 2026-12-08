@@ -28,6 +28,7 @@ export async function GET(request: Request) {
 
     // redirect() works by throwing, so it must stay outside the try/catch above.
     if (outcome === 'confirmed') redirect('/email-confirmed')
-    if (outcome === 'invalid') redirect('/email-confirmation-failed')
+    // Keep the email (not the token) so the failure page can prefill "send me a new link".
+    if (outcome === 'invalid') redirect(`/email-confirmation-failed?${new URLSearchParams({ email })}`)
     redirect('/email-confirmation-failed?reason=unavailable')
 }

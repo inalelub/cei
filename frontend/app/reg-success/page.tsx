@@ -21,6 +21,13 @@ export default function Page() {
         >
           Go to sign in
         </Link>
+        <p className="mt-4 text-center text-[13px] text-cei-gray">
+          Didn&apos;t get the email? Check your spam folder, or{" "}
+          <Link href="/resend-confirmation" className="font-medium text-cei-blue hover:underline">
+            send a new confirmation link
+          </Link>
+          .
+        </p>
       </Panel>
     </PageShell>
   )
