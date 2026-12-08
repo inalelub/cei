@@ -6,6 +6,7 @@ import {
     RegisterFormScheme,
     LoginFormState,
     ForgotPasswordFormState,
+    ResendConfirmationFormState,
     ResetPasswordFormState,
     ResetPasswordFormScheme,
 } from "@/lib/definitions";
@@ -62,7 +63,22 @@ export async function login(prevState: LoginFormState, formData: FormData): Prom
             }
         }
 
+        if (response.status === 429) {
+            return {
+                error: 'Too many attempts. Please wait a minute and try again.',
+                username,
+            }
+        }
+
         const problem = await readJson<ProblemDetails>(response)
+
+        if (response.status === 403 && problem?.title === 'Email confirmation required') {
+            return {
+                error: 'Confirm your email address before signing in.',
+                emailNotConfirmed: true,
+                username,
+            }
+        }
 
         return {
             error: problem?.detail ?? problem?.title ?? 'Login failed. Please try again.',
@@ -208,16 +224,48 @@ export async function forgotPassword(prevState: ForgotPasswordFormState, formDat
     }
 }
 
+export async function resendConfirmation(prevState: ResendConfirmationFormState, formData: FormData): Promise<ResendConfirmationFormState> {
+    const email = String(formData.get('email') ?? '').trim()
+
+    if (!z.email().safeParse(email).success) {
+        return { error: 'Enter a valid email address.', email }
+    }
+
+    let response: Response
+
+    try {
+        response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/resend-confirmation`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email }),
+            cache: 'no-store',
+        })
+    } catch {
+        return { error: 'We could not reach the server. Please try again shortly.', email }
+    }
+
+    // A 404 means no account uses this email. Show the same confirmation anyway, so the form can't be used to find out which emails are registered.
+    if (response.ok || response.status === 404) {
+        return { sent: true, email }
+    }
+
+    if (response.status === 429) {
+        return { error: 'Too many attempts. Please wait a minute and try again.', email }
+    }
+
+    const problem = await readJson<ProblemDetails>(response)
+
+    return {
+        error: problem?.detail ?? problem?.title ?? 'We could not send a new confirmation link. Please try again.',
+        email,
+    }
+}
+
 /**
  * Sets a new password using the email and token from the reset link.
  * They are bound to the action by the page (`resetPassword.bind(null, email, token)`) instead of being form fields.
  */
-export async function resetPassword(
-    email: string,
-    token: string,
-    prevState: ResetPasswordFormState,
-    formData: FormData,
-): Promise<ResetPasswordFormState> {
+export async function resetPassword(email: string, token: string, prevState: ResetPasswordFormState, formData: FormData,): Promise<ResetPasswordFormState> {
     const validatedForm = ResetPasswordFormScheme.safeParse(Object.fromEntries(formData))
 
     if (!validatedForm.success) {
