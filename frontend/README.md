@@ -26,6 +26,7 @@ The Next.js frontend for the CEI voting portal. It provides user registration, l
 | `/confirm-email` | Opened from the confirmation email. Confirms the account through the API, then redirects (no page of its own) |
 | `/email-confirmed` | Shown after the email is confirmed |
 | `/email-confirmation-failed` | Shown when the confirmation link is invalid or expired |
+| `/resend-confirmation` | Request a new confirmation email (`?email=…` fills in the field) |
 | `/parties` | Browse available political parties |
 | `/vote/{partyId}` | Review a party and cast a vote |
 | `/thank-you` | Confirmation after a successful vote |
@@ -41,6 +42,7 @@ Only the Next.js server calls the backend API; the browser does not. The API add
 - **POST** `/api/auth/forgot-password` — Email a password reset link
 - **POST** `/api/auth/reset-password?email=…&token=…` — Set a new password (the `/reset-password` page's server action)
 - **GET** `/api/auth/confirm-email?email=…&token=…` — Confirm the account (the `/confirm-email` route)
+- **POST** `/api/auth/resend-confirmation` — Email a new confirmation link (the `/resend-confirmation` page's server action)
 
 ### Voting (`/api/voting`)
 
@@ -92,6 +94,7 @@ frontend/
 │   ├── confirm-email/     # Route handler: confirms the account, then redirects
 │   ├── email-confirmed/   # Confirmation result pages
 │   ├── email-confirmation-failed/
+│   ├── resend-confirmation/ # Request a new confirmation email
 │   ├── parties/           # Party listing
 │   ├── vote/[partyId]/    # Vote confirmation
 │   └── thank-you/         # Post-vote page
@@ -135,7 +138,7 @@ The frontend sends login and registration requests to the backend. Login forward
 
 The emails sent by the API link to this app, not to the API (the API builds them from its `Frontend:BaseUrl` setting):
 
-- `/confirm-email?email=…&token=…` asks the API to confirm the account on the server, then redirects to `/email-confirmed` or `/email-confirmation-failed`. The token is not kept in the address bar.
+- `/confirm-email?email=…&token=…` asks the API to confirm the account on the server, then redirects to `/email-confirmed` or `/email-confirmation-failed`. The token is not kept in the address bar. When the link is invalid or expired, the failure page offers `/resend-confirmation` with the email filled in.
 - `/reset-password?email=…&token=…` shows the new password form. The server action sends the password to the API. A link that is invalid, expired or already used shows a page that offers to request a new one.
 
 Links expire after 15 minutes.

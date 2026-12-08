@@ -55,11 +55,17 @@ sequenceDiagram
     else Link is invalid, expired or the API is unreachable
         W-->>U: Redirects to /email-confirmation-failed
     end
+    opt Link is invalid or expired
+        U->>W: "Send me a new confirmation link" opens /resend-confirmation (email filled in)
+        W->>A: POST /api/auth/resend-confirmation
+        A->>M: Sends a new "Confirm your email"
+        W-->>U: "Check your email" (the same message even if the address is unknown)
+    end
 ```
 
 - The link works for **15 minutes**.
-- `/confirm-email` is a *route handler*: it has no page of its own. It confirms the account, then redirects, so the token does not stay in the address bar.
-- There is no "resend the email" button on the website yet ([#61](https://github.com/inalelub/cei/issues/61)). The API endpoint exists.
+- `/confirm-email` is a *route handler*: it has no page of its own. It confirms the account, then redirects, so the token does not stay in the address bar. On failure it keeps the email (not the token) so `/resend-confirmation` can be filled in.
+- `/resend-confirmation` can also be reached from `/reg-success` ("Didn't get the email?") and from `/login` when sign-in is refused because the email is not confirmed.
 
 ## 2. Sign in
 
@@ -71,7 +77,9 @@ flowchart TD
     LS -->|"View parties"| P["/parties"]
     S -->|"401"| E1["'Invalid username or password' on /login"]
     S -->|"403: email not confirmed"| E2["'Confirm your email address before signing in' on /login"]
-    S -->|"anything else, such as too many requests"| E3["'Login failed. Please try again' on /login"]
+    E2 -->|"Send me a new confirmation link"| RC["/resend-confirmation"]
+    S -->|"429"| E4["'Too many attempts' on /login"]
+    S -->|"anything else"| E3["'Login failed. Please try again' on /login"]
     L -->|"Forgot your password?"| FP["/forgot-password"]
     L -->|"Register to vote"| R["/register"]
 ```
@@ -145,6 +153,7 @@ flowchart TD
 | `/confirm-email` | Route handler: confirms the account and redirects | [app/confirm-email/route.ts](../frontend/app/confirm-email/route.ts) |
 | `/email-confirmed` | Confirmation succeeded | [app/email-confirmed](../frontend/app/email-confirmed) |
 | `/email-confirmation-failed` | Link invalid or expired | [app/email-confirmation-failed](../frontend/app/email-confirmation-failed) |
+| `/resend-confirmation` | Ask for a new confirmation email | [app/resend-confirmation](../frontend/app/resend-confirmation), [components/resend-confirmation-form.tsx](../frontend/components/resend-confirmation-form.tsx) |
 | `/login` | Sign-in form | [app/login](../frontend/app/login), [components/login-form.tsx](../frontend/components/login-form.tsx) |
 | `/log-success` | "You're signed in" | [app/log-success](../frontend/app/log-success) |
 | `/forgot-password` | Ask for a reset email | [app/forgot-password](../frontend/app/forgot-password), [components/forgot-password-form.tsx](../frontend/components/forgot-password-form.tsx) |

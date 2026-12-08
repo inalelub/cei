@@ -22,7 +22,19 @@ export function LoginForm() {
       />
 
       <form action={action} className="flex flex-col gap-4" noValidate>
-        {state?.error ? <FormAlert>{state.error}</FormAlert> : null}
+        {state?.error ? (
+          <FormAlert>
+            {state.error}
+            {state.emailNotConfirmed ? (
+              <>
+                {' '}
+                <Link href="/resend-confirmation" className="font-semibold underline">
+                  Send me a new confirmation link
+                </Link>
+              </>
+            ) : null}
+          </FormAlert>
+        ) : null}
 
         <TextField
           name="username"

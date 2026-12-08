@@ -101,6 +101,15 @@ export type LoginFormState = {
     error?: string
     message?: string
     username?: string
+    /** Sign-in was refused because the account's email is not confirmed yet. */
+    emailNotConfirmed?: boolean
+}
+
+export type ResendConfirmationFormState = {
+    error?: string
+    email?: string
+    /** True once the request is accepted; the form then shows the "check your email" view. */
+    sent?: boolean
 }
 
 export type ForgotPasswordFormState = {
