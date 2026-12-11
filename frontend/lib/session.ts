@@ -2,12 +2,21 @@ import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { API_INTERNAL_BASE_URL } from '@/lib/api'
+import type { ProvinceCode } from '@/lib/definitions'
 
 export type CurrentUser = {
     identityNumber: string
     email: string
     firstName: string
     lastName: string
+    /** `null` only for accounts created before an address was required. */
+    address: {
+        street: string
+        suburb: string
+        city: string
+        province: ProvinceCode
+        postalCode: string
+    } | null
 }
 
 export type VotingStatus = {

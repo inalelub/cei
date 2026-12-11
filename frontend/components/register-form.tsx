@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { register } from '@/app/actions/auth'
-import { RegisterFormState } from '@/lib/definitions'
+import { PROVINCES, RegisterFormState } from '@/lib/definitions'
 import { Panel, PanelHeader } from '@/components/panel'
-import { FormAlert, PasswordField, PasswordRules, SubmitButton, TextField } from '@/components/form-fields'
+import { FormAlert, PasswordField, PasswordRules, SelectField, SubmitButton, TextField } from '@/components/form-fields'
 
 const initialState: RegisterFormState = {
   errors: {},
@@ -17,6 +17,11 @@ const initialState: RegisterFormState = {
     lastname: '',
     identitynumber: '',
     phonenumber: '',
+    street: '',
+    suburb: '',
+    city: '',
+    province: '',
+    postalcode: '',
   },
 }
 
@@ -54,6 +59,28 @@ export function RegisterForm() {
             defaultValue={values.email} errors={errors.email}
             hint="We'll send a confirmation link to this address." required />
         </div>
+
+        <fieldset className="grid gap-4 md:grid-cols-2">
+          <legend className="mb-3 text-sm font-semibold text-cei-navy">Residential address</legend>
+          <div className="md:col-span-2">
+            <TextField name="street" label="Street address" autoComplete="address-line1" maxLength={128}
+              placeholder="12 Church Street" defaultValue={values.street} errors={errors.street} required />
+          </div>
+          <TextField name="suburb" label="Suburb" autoComplete="address-level3" maxLength={128} placeholder="Arcadia"
+            defaultValue={values.suburb} errors={errors.suburb} required />
+          <TextField name="city" label="City or town" autoComplete="address-level2" maxLength={128} placeholder="Pretoria"
+            defaultValue={values.city} errors={errors.city} required />
+          {/* The key remounts the select, so the form reset after a failed submit keeps the chosen province. */}
+          <SelectField key={values.province} name="province" label="Province" autoComplete="address-level1"
+            defaultValue={values.province} errors={errors.province} required>
+            <option value="" disabled>Select a province</option>
+            {Object.entries(PROVINCES).map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </SelectField>
+          <TextField name="postalcode" label="Postal code" autoComplete="postal-code" inputMode="numeric" maxLength={4}
+            placeholder="0083" defaultValue={values.postalcode} errors={errors.postalcode} required />
+        </fieldset>
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="flex flex-col gap-2">

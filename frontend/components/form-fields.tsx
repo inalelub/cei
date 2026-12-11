@@ -43,6 +43,38 @@ export function TextField({ name, label, hint, errors, optional, className, ...p
   )
 }
 
+type SelectFieldProps = Omit<React.ComponentProps<'select'>, 'id'> & {
+  name: string
+  label: string
+  errors?: string[]
+}
+
+export function SelectField({ name, label, errors, children, ...props }: SelectFieldProps) {
+  const id = useId()
+  const hasError = Boolean(errors?.length)
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[13px] font-medium text-cei-navy">{label}</label>
+      <select
+        id={id}
+        name={name}
+        aria-invalid={hasError || undefined}
+        aria-describedby={hasError ? `${id}-error` : undefined}
+        className={inputClass}
+        {...props}
+      >
+        {children}
+      </select>
+      {hasError ? (
+        <p id={`${id}-error`} role="alert" className="text-xs text-cei-error">
+          {errors!.join(' ')}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 export function PasswordField({ name, label, hint, errors, ...props }: Omit<TextFieldProps, 'type' | 'optional'>) {
   const id = useId()
   const [visible, setVisible] = useState(false)
