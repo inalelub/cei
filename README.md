@@ -98,6 +98,18 @@ Confirmation and password reset emails link to pages on the **website**, not to 
 
 The links stop working after 15 minutes.
 
+## Voting period
+
+Votes are only accepted from `Election:Start` (inclusive) to `Election:End` (exclusive). Both are UTC times such as `2027-05-01T05:00:00Z`. The API refuses to start if either is missing, is not UTC, or the start is not before the end.
+
+| Where the API runs | Where the values come from |
+|---|---|
+| `dotnet run`, Aspire and tests | `backend/appsettings.Development.json` (open from 2000 to 2100) |
+| Docker Compose | `ELECTION_START` and `ELECTION_END`, defaulting to the same open period |
+| Deployed (for example Azure) | Set the `Election__Start` and `Election__End` environment variables |
+
+Outside the period `POST /api/voting/vote` returns `403` with `codes` set to `["ElectionNotStarted"]` or `["ElectionEnded"]`, plus the configured `start` and `end`. Changing the period needs an API restart.
+
 ## Project Structure
 
 ```
@@ -143,7 +155,7 @@ cei/
 | POST | `/api/voting/vote?partyId={id}` | Cast a vote (one per user) |
 | GET | `/api/voting/results` | Get vote counts by party |
 
-All voting endpoints require authentication. The API returns `409 Conflict` if a user has already voted.
+Casting a vote and listing parties require authentication; results are public. The API returns `409 Conflict` if a user has already voted, and `403 Forbidden` outside the [voting period](#voting-period).
 
 ## Testing
 
