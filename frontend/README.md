@@ -129,6 +129,9 @@ frontend/
 | `bun run start` | Serve the production build |
 | `bun run lint` | Run ESLint |
 | `bun run lint:fix` | Run ESLint with auto-fix |
+| `bun run typecheck` | Generate Next.js route types and run the TypeScript compiler |
+
+CI runs `lint`, `typecheck` and `build` on every pull request to `main`.
 
 ## Authentication
 
