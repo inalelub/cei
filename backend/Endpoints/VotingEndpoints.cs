@@ -1,10 +1,13 @@
 using System.Security.Claims;
 using backend.Data;
+using backend.Helpers;
 using backend.Models;
 using backend.Models.DTOs;
 using backend.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace backend.Endpoints;
 
@@ -26,7 +29,7 @@ public static class VotingEndpoints
         static async Task<IResult> GetParties(ApplicationDbContext db)
         {
             var parties = await db.Parties.AsNoTracking().OrderBy(p => p.PartyName).ToListAsync();
-            return TypedResults.Ok(parties.Select(ToDto));
+            return TypedResults.Ok(parties.Select(p => p.ToDto()));
         }
 
         static async Task<IResult> GetPartyById(ApplicationDbContext db, int id, ILogger<ApplicationUser> logger)
@@ -39,12 +42,12 @@ public static class VotingEndpoints
                 return TypedResults.NotFound();
             }
 
-            return TypedResults.Ok(ToDto(party));
+            return TypedResults.Ok(party.ToDto());
         }
 
-        static async Task<IResult> GetUserStatus(ApplicationDbContext db, ClaimsPrincipal principal, ILogger<ApplicationUser> logger)
+        static async Task<IResult> GetUserStatus(UserManager<ApplicationUser> userManager, ClaimsPrincipal principal, ILogger<ApplicationUser> logger)
         {
-            var registeredUser = await FindCurrentUser(db, principal);
+            var registeredUser = await userManager.GetUserAsync(principal);
 
             if (registeredUser is null)
             {
@@ -55,10 +58,18 @@ public static class VotingEndpoints
             return TypedResults.Ok(new UserVotingStatusDto(registeredUser.Id, registeredUser.HasVoted));
         }
         
-        static async Task<IResult> CastVote(ApplicationDbContext db, ClaimsPrincipal principal, HttpContext httpContext, [FromQuery] int? partyId, ILogger<ApplicationUser> logger)
+        static async Task<IResult> CastVote(ApplicationDbContext db, UserManager<ApplicationUser> userManager, ClaimsPrincipal principal, HttpContext httpContext, [FromQuery] int? partyId, IOptions<ElectionSettings> election, ILogger<ApplicationUser> logger)
         {
             var clientIp = RateLimitPolicies.ClientIp(httpContext);
-            var registeredUser = await FindCurrentUser(db, principal);
+            var refusal = ElectionPeriodValidator.Validate(election.Value, DateTimeOffset.UtcNow);
+
+            if (refusal is not null)
+            {
+                logger.LogWarning("Vote rejected: {Reason} From {ClientIp}", refusal.ProblemDetails.Detail, clientIp);
+                return refusal;
+            }
+
+            var registeredUser = await userManager.GetUserAsync(principal);
 
             if (registeredUser is null)
             {
@@ -85,7 +96,7 @@ public static class VotingEndpoints
                 return TypedResults.Conflict("The user has voted");
             }
 
-            db.Votes.Add(new Vote { PartyId = partyId.Value, CastAt = TruncateToHour(DateTime.UtcNow) });
+            db.Votes.Add(new Vote { PartyId = partyId.Value, CastAt = DateTime.UtcNow.TruncateToHour() });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -118,16 +129,5 @@ public static class VotingEndpoints
             logger.LogInformation("Voting statistics retrieved");
             return TypedResults.Ok(new VotingStatsDto(totalVotes, totalUsers, totalVotedUsers, totalUsers - totalVotedUsers, turnout));
         }
-
-        // Look the user up by their id claim; Identity.Name is the UserName, which is not always the email.
-        static Task<ApplicationUser?> FindCurrentUser(ApplicationDbContext db, ClaimsPrincipal principal)
-        {
-            var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-            return userId is null ? Task.FromResult<ApplicationUser?>(null) : db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        }
-
-        static PartyDto ToDto(Party p) => new(p.Id, p.PartyName, p.PartyAbbreviation.ToString(), p.PartyUrl, p.LogoUrl);
-        
-        static DateTime TruncateToHour(DateTime value) => new(value.Year, value.Month, value.Day, value.Hour, 0, 0, value.Kind);
     }
 }

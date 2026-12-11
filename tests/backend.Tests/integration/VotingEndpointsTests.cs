@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using backend.Data;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace backend.Tests.integration;
@@ -251,14 +254,56 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         Assert.Equal(0, stats.TurnoutPercentage);
     }
 
+    [Theory]
+    [InlineData(1, 2, "ElectionNotStarted")] // before
+    [InlineData(-2, -1, "ElectionEnded")] // after
+    public async Task Vote_OutsideElectionPeriod_IsRejected_AndDoesNotConsumeVote(int startsInDays, int endsInDays, string expectedCode)
+    {
+        await using var factory = new SqlServerApiFactory();
+        await using var election = WithElectionPeriod(factory, startsInDays, endsInDays);
+        var email = UniqueEmail();
+        using var client = await LoggedInClient(election, email);
+
+        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
+        Assert.Equal([expectedCode], problem!.Codes);
+        using var scope = election.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(0, await db.Votes.CountAsync());
+        Assert.False((await db.Users.SingleAsync(u => u.Email == email)).HasVoted);
+    }
+
+    [Fact]
+    public async Task Vote_DuringElectionPeriod_IsAccepted()
+    {
+        await using var factory = new SqlServerApiFactory();
+        await using var election = WithElectionPeriod(factory, startsInDays: -1, endsInDays: 1);
+        using var client = await LoggedInClient(election, UniqueEmail());
+
+        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    // The same test host, with a voting period placed relative to now.
+    private static WebApplicationFactory<Program> WithElectionPeriod(SqlServerApiFactory factory, int startsInDays, int endsInDays) =>
+        factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration) =>
+            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Election:Start"] = DateTime.UtcNow.AddDays(startsInDays).ToString("O"),
+                ["Election:End"] = DateTime.UtcNow.AddDays(endsInDays).ToString("O")
+            })));
+
     private Task<HttpClient> LoggedInClient(string? email = null, string? userName = null) =>
         LoggedInClient(_factory, email ?? UniqueEmail(), userName);
 
-    private static async Task<HttpClient> LoggedInClient(SqlServerApiFactory factory, string email, string? userName = null)
+    private static async Task<HttpClient> LoggedInClient(WebApplicationFactory<Program> factory, string email, string? userName = null)
     {
         userName ??= email;
         await CreateUser(factory, email, userName);
-        var client = factory.CreateTestClient();
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var response = await client.PostAsJsonAsync("/api/auth/login", new { userName, password = Password });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return client;
@@ -271,7 +316,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    private static async Task CreateUser(SqlServerApiFactory factory, string email, string? userName = null)
+    private static async Task CreateUser(WebApplicationFactory<Program> factory, string email, string? userName = null)
     {
         using var scope = factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -292,6 +337,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
 
     private static string UniqueEmail() => $"vote-{Guid.NewGuid():N}@example.test";
 
+    private sealed record ProblemResponse(string[] Codes);
     private sealed record PartyResponse(int Id, string PartyName, string PartyAbbreviation);
     private sealed record StatusResponse(string UserId, bool HasVoted);
     private sealed record PartyResultResponse(int PartyId, string PartyName, string PartyAbbreviation, int VoteCount, double VotePercentage);

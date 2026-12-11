@@ -17,6 +17,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlSer
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddDefaultTokenProviders();
 builder.Services.AddTransient<IEmailSender, EmailSender>();
 builder.Services.AddFrontendSettings(builder.Configuration);
+builder.Services.AddElectionSettings(builder.Configuration);
 
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
 {

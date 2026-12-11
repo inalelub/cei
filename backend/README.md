@@ -39,7 +39,7 @@ All endpoints require the user to be authenticated.
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/voting/parties` | List all available parties |
-| POST | `/api/voting/vote?partyId={id}` | Cast a vote (one per user; returns `409` if already voted) |
+| POST | `/api/voting/vote?partyId={id}` | Cast a vote (one per user; returns `409` if already voted, `403` with `codes` `ElectionNotStarted` or `ElectionEnded` outside the [voting period](../README.md#voting-period)) |
 | GET | `/api/voting/results` | Get vote counts grouped by party |
 
 ## Prerequisites
