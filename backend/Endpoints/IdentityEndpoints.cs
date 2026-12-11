@@ -2,11 +2,13 @@
 using System.Text.RegularExpressions;
 using backend.Data;
 using backend.Helpers;
+using backend.Models;
 using backend.Models.DTOs;
 using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace backend.Endpoints;
@@ -50,7 +52,6 @@ public static class IdentityEndpoints
                     detail: $"You must be at least 18 years old to register.");
             }
 
-            // `required` on the DTO still lets null or any text through, so check the value itself.
             if (!Regex.IsMatch(dto.PhoneNumber ?? string.Empty, ApplicationUser.PhoneNumberPattern))
             {
                 logger.LogWarning("Registration rejected: invalid phone number format.");
@@ -58,6 +59,13 @@ public static class IdentityEndpoints
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "Invalid phone number",
                     detail: "Phone number must be 10 digits.");
+            }
+
+            var addressErrors = AddressValidator.Validate(dto.Address);
+            if (addressErrors.Count > 0)
+            {
+                logger.LogWarning("Registration rejected: missing or invalid address.");
+                return TypedResults.ValidationProblem(addressErrors);
             }
 
             var user = new ApplicationUser
@@ -68,7 +76,14 @@ public static class IdentityEndpoints
                 LastName = dto.LastName,
                 IdentityNumber = dto.IdentityNumber,
                 PhoneNumber = dto.PhoneNumber,
-                Address = dto.Address,
+                Address = new Address
+                {
+                    Street = dto.Address.Street!,
+                    Suburb = dto.Address.Suburb!,
+                    City = dto.Address.City!,
+                    Province = dto.Address.Province!.Value,
+                    ZipCode = dto.Address.PostalCode!,
+                },
             };
 
             var result = await userManager.CreateAsync(user, dto.Password);
@@ -226,7 +241,7 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Password reset successfully." });
         }
 
-        static async Task<IResult> GetUser(UserManager<ApplicationUser> userManager, ClaimsPrincipal userPrincipal, ILogger<ApplicationUser> logger)
+        static async Task<IResult> GetUser(UserManager<ApplicationUser> userManager, ApplicationDbContext db, ClaimsPrincipal userPrincipal, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.GetUserAsync(userPrincipal);
             if (user == null)
@@ -241,8 +256,10 @@ public static class IdentityEndpoints
                     detail: "The authenticated user account could not be found.");
             }
 
+            var address = await db.Addresses.Where(a => a.ApplicationUserId == user.Id).Select(a => new { a.Street, a.Suburb, a.City, a.Province, PostalCode = a.ZipCode }).SingleOrDefaultAsync();
+
             logger.LogInformation("Retrieved profile for user {UserId} successfully.", user.Id);
-            return TypedResults.Ok(new { identityNumber = user.IdentityNumber, email = user.Email, firstName = user.FirstName, lastName = user.LastName, address = user.Address });
+            return TypedResults.Ok(new { identityNumber = user.IdentityNumber, email = user.Email, firstName = user.FirstName, lastName = user.LastName, address });
         }
     }
 }

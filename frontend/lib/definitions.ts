@@ -46,6 +46,28 @@ export const ResetPasswordFormScheme = z
         error: 'Passwords do not match.',
     })
 
+/** The codes of backend/Models/Enums/Provinces.cs and the names voters see. */
+export const PROVINCES = {
+    EC: 'Eastern Cape',
+    FS: 'Free State',
+    GP: 'Gauteng',
+    KZN: 'KwaZulu-Natal',
+    LP: 'Limpopo',
+    MP: 'Mpumalanga',
+    NW: 'North West',
+    NC: 'Northern Cape',
+    WC: 'Western Cape',
+} as const
+
+export type ProvinceCode = keyof typeof PROVINCES
+
+/** A required line of the address, limited like the database column. */
+function addressLine(label: string) {
+    return z.string().trim()
+        .min(1, { error: `${label} is required.` })
+        .max(128, { error: `${label} must be 128 characters or fewer.` })
+}
+
 export const RegisterFormScheme = z
     .object({
         username: z.string().trim().min(3, { error: 'Username must be at least 3 characters long.' }),
@@ -65,6 +87,12 @@ export const RegisterFormScheme = z
             }, { error: 'You must be at least 18 years old to register.' }),
         phonenumber: z.string().trim()
             .regex(/^\d{10}$/, { error: 'Phone number must be 10 digits.' }),
+        street: addressLine('Street address'),
+        suburb: addressLine('Suburb'),
+        city: addressLine('City'),
+        province: z.enum(Object.keys(PROVINCES) as [ProvinceCode, ...ProvinceCode[]], { error: 'Select your province.' }),
+        postalcode: z.string().trim()
+            .regex(/^\d{4}$/, { error: 'Postal code must be 4 digits.' }),
         password: PasswordRulesScheme,
         confirmpassword: z.string(),
     })
@@ -80,6 +108,11 @@ export type RegisterFormErrors = {
     lastname?: string[]
     identitynumber?: string[]
     phonenumber?: string[]
+    street?: string[]
+    suburb?: string[]
+    city?: string[]
+    province?: string[]
+    postalcode?: string[]
     password?: string[]
     confirmpassword?: string[]
 }
@@ -93,6 +126,11 @@ export type RegisterFormState = {
         lastname: string
         identitynumber: string
         phonenumber: string
+        street: string
+        suburb: string
+        city: string
+        province: string
+        postalcode: string
     }
     message?: string
 }

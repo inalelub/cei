@@ -121,6 +121,11 @@ export async function register(prevState: RegisterFormState, formData: FormData)
         lastname: String(formData.get('lastname') ?? ""),
         identitynumber: String(formData.get('identitynumber') ?? ""),
         phonenumber: String(formData.get('phonenumber') ?? ""),
+        street: String(formData.get('street') ?? ""),
+        suburb: String(formData.get('suburb') ?? ""),
+        city: String(formData.get('city') ?? ""),
+        province: String(formData.get('province') ?? ""),
+        postalcode: String(formData.get('postalcode') ?? ""),
     }
 
     const validatedForm = RegisterFormScheme.safeParse(Object.fromEntries(formData));
@@ -132,7 +137,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
         }
     }
 
-    const { username, email, firstname, lastname, identitynumber, phonenumber, password } = validatedForm.data
+    const { username, email, firstname, lastname, identitynumber, phonenumber, password, street, suburb, city, province, postalcode } = validatedForm.data
 
     let response: Response
     try {
@@ -147,6 +152,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
                 identityNumber: identitynumber,
                 phoneNumber: phonenumber,
                 password,
+                address: { street, suburb, city, province, postalCode: postalcode },
             }),
             cache: 'no-store',
         })
@@ -174,7 +180,8 @@ export async function register(prevState: RegisterFormState, formData: FormData)
         const problemErrors: RegisterFormErrors = {}
         if (body?.errors) {
             for (const [key, messages] of Object.entries(body.errors)) {
-                const field = key.toLowerCase() as keyof RegisterFormErrors
+                // Address errors arrive as `Address.Street`.
+                const field = key.toLowerCase().replace('address.', '') as keyof RegisterFormErrors
                 if (field in values || field === 'password') problemErrors[field] = messages
             }
         }
