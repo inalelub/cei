@@ -53,12 +53,76 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
             lastName = "Voter",
             identityNumber = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
             phoneNumber,
-            password = InitialPassword
+            password = InitialPassword,
+            address = ValidAddress()
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.DoesNotContain(factory.EmailSender.Messages, message => message.To == email);
     }
+
+    [Fact]
+    public async Task Register_SavesTheAddressAndShowsItOnTheProfile()
+    {
+        var email = UniqueEmail();
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+        var registerResponse = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
+        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+        var query = ReadEmailLinkQuery(Assert.Single(factory.EmailSender.Messages));
+        await client.GetAsync(
+            $"/api/auth/confirm-email?email={Uri.EscapeDataString(query["email"])}&token={Uri.EscapeDataString(query["token"])}");
+        await Login(client, email);
+
+        var profile = await client.GetFromJsonAsync<UserProfile>("/api/auth/me");
+
+        Assert.Equal(new ProfileAddress("1 Church Street", "Arcadia", "Pretoria", "GP", "0083"), profile?.Address);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsBadRequestWithoutAnAddress()
+    {
+        var email = UniqueEmail();
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(email);
+        request.Remove("address");
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertNoUser(email);
+    }
+
+    [Theory]
+    [InlineData("street", null, "Address.Street")]
+    [InlineData("street", "   ", "Address.Street")]
+    [InlineData("suburb", "", "Address.Suburb")]
+    [InlineData("city", null, "Address.City")]
+    [InlineData("province", null, "Address.Province")]
+    [InlineData("province", "99", "Address.Province")]
+    [InlineData("postalCode", null, "Address.PostalCode")]
+    [InlineData("postalCode", "123", "Address.PostalCode")]
+    [InlineData("postalCode", "12345", "Address.PostalCode")]
+    [InlineData("postalCode", "ABCD", "Address.PostalCode")]
+    public async Task Register_ReturnsFieldErrorForInvalidAddress(string field, string? value, string errorKey)
+    {
+        var address = ValidAddress();
+        address[field] = value;
+
+        await AssertAddressRejected(address, errorKey);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsFieldErrorForTooLongStreet()
+    {
+        var address = ValidAddress();
+        address["street"] = new string('a', 129);
+
+        await AssertAddressRejected(address, "Address.Street");
+    }
+
+    [Fact]
+    public async Task Register_ReturnsFieldErrorForNullAddress() => await AssertAddressRejected(null, "Address");
 
     [Fact]
     public async Task Register_ReturnsBadRequestForDuplicateEmail()
@@ -440,17 +504,49 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private static object RegistrationRequest(string email) => new
+    // Registers with the given address and expects one validation error, and no account.
+    private async Task AssertAddressRejected(Dictionary<string, string?>? address, string errorKey)
     {
-        email,
-        userName = email,
-        firstName = "Test",
-        lastName = "Voter",
-        identityNumber = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
-        phoneNumber = "0123456789",
-        password = InitialPassword
+        var email = UniqueEmail();
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(email);
+        request["address"] = address;
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        Assert.Equal(errorKey, Assert.Single(problem!.Errors).Key);
+        await AssertNoUser(email);
+    }
+
+    private async Task AssertNoUser(string email)
+    {
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.Null(await userManager.FindByEmailAsync(email));
+    }
+
+    private static Dictionary<string, object?> RegistrationRequest(string email) => new()
+    {
+        ["email"] = email,
+        ["userName"] = email,
+        ["firstName"] = "Test",
+        ["lastName"] = "Voter",
+        ["identityNumber"] = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
+        ["phoneNumber"] = "0123456789",
+        ["password"] = InitialPassword,
+        ["address"] = ValidAddress()
     };
 
+    private static Dictionary<string, string?> ValidAddress() => new()
+    {
+        ["street"] = "1 Church Street",
+        ["suburb"] = "Arcadia",
+        ["city"] = "Pretoria",
+        ["province"] = "GP",
+        ["postalCode"] = "0083"
+    };
 
     private static Dictionary<string, string> ReadEmailLinkQuery(SentEmail email)
     {
@@ -477,5 +573,9 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     
     private static string UniqueEmail() => $"auth-{Guid.NewGuid():N}@example.test";
 
-    private sealed record UserProfile(string? IdentityNumber, string? Email, string? FirstName, string? LastName);
+    private sealed record UserProfile(string? IdentityNumber, string? Email, string? FirstName, string? LastName, ProfileAddress? Address);
+
+    private sealed record ProfileAddress(string Street, string Suburb, string City, string Province, string PostalCode);
+
+    private sealed record ValidationProblem(Dictionary<string, string[]> Errors);
 }
