@@ -130,6 +130,7 @@ flowchart TD
     V -->|"Confirm vote"| ACT{"API answer"}
     ACT -->|"201: vote recorded"| T["/thank-you"]
     ACT -->|"409: already voted"| E1["'Our records show that you have already voted' on /vote"]
+    ACT -->|"403: outside the voting period"| E4["'Voting has not opened yet' or 'Voting has closed' on /vote"]
     ACT -->|"not signed in"| E2["'Sign in to cast your vote' on /vote"]
     ACT -->|"any other error, such as too many requests"| E3["'Your vote could not be submitted' on /vote"]
     P -.->|"not signed in"| LG["/login"]
@@ -140,6 +141,7 @@ flowchart TD
 ```
 
 - `/parties` and `/vote/{partyId}` call `requireVoterWhoHasNotVoted()` ([lib/session.ts](../frontend/lib/session.ts)). It sends signed-out visitors to `/login` and people who already voted to `/profile`.
+- The API only accepts votes during the [voting period](../README.md#voting-period).
 - The API enforces **one vote per user** itself. The frontend checks are only for a good experience.
 - Votes are anonymous: the database records that a user has voted, but not which party they chose.
 

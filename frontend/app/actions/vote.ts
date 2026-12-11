@@ -10,6 +10,19 @@ export type VoteState = {
     signInRequired?: boolean
 }
 
+const votingPeriodErrors: Record<string, string> = {
+    ElectionNotStarted: 'Voting has not opened yet.',
+    ElectionEnded: 'Voting has closed.',
+}
+
+/** The message for a vote refused because it is outside the voting period, or `null` for any other response. */
+async function votingPeriodError(response: Response): Promise<string | null> {
+    if (response.status !== 403) return null
+
+    const problem: { codes?: string[] } | null = await response.json().catch(() => null)
+    return votingPeriodErrors[problem?.codes?.[0] ?? ''] ?? null
+}
+
 export async function castVote(_prevState: VoteState, partyId: string): Promise<VoteState> {
     const failed = { error: 'Your vote could not be submitted. Please try again.' }
 
@@ -29,6 +42,10 @@ export async function castVote(_prevState: VoteState, partyId: string): Promise<
         return { error: 'We could not reach the server. Please try again shortly.' }
     }
 
+    // Checked first: the API also answers 403 outside the voting period, which does not mean signed out.
+    const periodError = await votingPeriodError(response)
+    
+    if (periodError) return { error: periodError }
     if (isSignedOutResponse(response)) return { error: 'Sign in to cast your vote.', signInRequired: true }
     if (response.status === 409) return { error: 'Our records show that you have already voted.' }
     if (!response.ok) return failed
