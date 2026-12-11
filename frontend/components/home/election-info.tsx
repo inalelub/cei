@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowUpRight, BookOpen, FileText, Info, Newspaper, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, BookOpen, FileText, Info, TriangleAlert } from 'lucide-react'
 
 export type InfoLink = {
   title: string
