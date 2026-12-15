@@ -32,4 +32,22 @@ public static class EmailLinks
             <p>If you did not ask for this, you can ignore this email.</p>
             """;
     }
+
+    /// <summary>
+    /// The body of the email sent when someone registers with an address that already has an account.
+    /// Registration answers the same way for new and existing emails, so this email is how the owner finds out.
+    /// </summary>
+    public static string AccountExistsEmail(string baseUrl)
+    {
+        var root = baseUrl.TrimEnd('/');
+        var login = WebUtility.HtmlEncode($"{root}/login");
+        var forgotPassword = WebUtility.HtmlEncode($"{root}/forgot-password");
+
+        return $"""
+            <p>Someone tried to register with this email address, but you already have an account.</p>
+            <p><a href="{login}" target="_blank">Sign in</a></p>
+            <p>Forgot your password? <a href="{forgotPassword}" target="_blank">Reset it</a>.</p>
+            <p>If this was not you, you can ignore this email. Your account has not changed.</p>
+            """;
+    }
 }

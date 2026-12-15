@@ -1,0 +1,87 @@
+using backend.Data;
+using backend.Services;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.UI.Services;
+
+namespace backend.Helpers;
+
+/// <summary>
+/// Validation and responses shared by the auth endpoints. The responses are built so that an anonymous caller
+/// can't tell a registered email from an unknown one.
+/// </summary>
+public static class IdentityEndpointHelpers
+{
+    // Identity names its error codes after the IdentityErrorDescriber methods.
+    public const string DuplicateEmailCode = nameof(IdentityErrorDescriber.DuplicateEmail);
+    public const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
+    public const string InvalidUserNameCode = nameof(IdentityErrorDescriber.InvalidUserName);
+    public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
+
+    /// <summary>
+    /// Runs Identity's user and password rules without saving, leaving out the rules that would reveal a registered email.
+    /// </summary>
+    public static async Task<List<IdentityError>> ValidateNewUser(UserManager<ApplicationUser> userManager, ApplicationUser user, string password)
+    {
+        var errors = new List<IdentityError>();
+
+        // The username defaults to the email, and people may type their email as their username. Whether an email-shaped
+        // username is taken must never be reported, as it would reveal a registered email: when it is the email being
+        // registered, the existing account check deals with it, and any other email address is refused outright.
+        var userNameIsAnEmail = user.UserName!.Contains('@');
+        var userNameIsTheEmail = string.Equals(user.UserName, user.Email, StringComparison.OrdinalIgnoreCase);
+
+        if (userNameIsAnEmail && !userNameIsTheEmail)
+        {
+            errors.Add(new IdentityError
+            {
+                Code = InvalidUserNameCode,
+                Description = "Your username can't be an email address other than the one you're registering with."
+            });
+        }
+
+        foreach (var validator in userManager.UserValidators)
+        {
+            var result = await validator.ValidateAsync(userManager, user);
+            errors.AddRange(result.Errors.Where(error => error.Code != DuplicateEmailCode && !(userNameIsAnEmail && error.Code == DuplicateUserNameCode)));
+        }
+
+        foreach (var validator in userManager.PasswordValidators)
+        {
+            var result = await validator.ValidateAsync(userManager, user, password);
+            errors.AddRange(result.Errors);
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Handles a registration for an email that already has an account: nothing is created, the owner is told by email,
+    /// and the caller gets the same answer as for a new email.
+    /// </summary>
+    public static async Task<IResult> AnswerExistingAccount(IEmailSender emailSender, string baseUrl, string email, ILogger logger)
+    {
+        await emailSender.SendEmailAsync(email, subject: "You already have an account", htmlMessage: EmailLinks.AccountExistsEmail(baseUrl));
+
+        logger.LogWarning("Registration requested for an email address that already has an account.");
+        return RegistrationAccepted();
+    }
+    
+    /// <summary>
+    /// The answer to every successful registration. It is the same for new and existing emails, so registration
+    /// can't be used to find out which emails are registered.
+    /// </summary>
+    public static IResult RegistrationAccepted() => TypedResults.Ok(new { message = "Check your email to finish registering." });
+
+    /// <summary>The answer to a failed email confirmation, for a bad or expired token and an unknown email alike.</summary>
+    public static IResult EmailConfirmationFailed() => TypedResults.Problem(
+        statusCode: StatusCodes.Status400BadRequest,
+        title: "Email confirmation failed",
+        detail: "The confirmation link is invalid or has expired.");
+
+    /// <summary>The answer to a password reset with a bad or expired token, or an unknown email.</summary>
+    public static IResult InvalidResetLink() => TypedResults.Problem(
+        statusCode: StatusCodes.Status400BadRequest,
+        title: "Password reset failed",
+        detail: "The reset link is invalid or has expired.",
+        extensions: new Dictionary<string, object?> { ["codes"] = new[] { InvalidTokenCode } });
+}

@@ -22,7 +22,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
 
         var response = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
 
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var messages = factory.EmailSender.Messages;
         var sentEmail = Assert.Single(messages);
         Assert.Equal(email, sentEmail.To);
@@ -68,7 +68,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         factory.EmailSender.Clear();
         using var client = factory.CreateTestClient();
         var registerResponse = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
-        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
         var query = ReadEmailLinkQuery(Assert.Single(factory.EmailSender.Messages));
         await client.GetAsync(
             $"/api/auth/confirm-email?email={Uri.EscapeDataString(query["email"])}&token={Uri.EscapeDataString(query["token"])}");
@@ -125,15 +125,127 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     public async Task Register_ReturnsFieldErrorForNullAddress() => await AssertAddressRejected(null, "Address");
 
     [Fact]
-    public async Task Register_ReturnsBadRequestForDuplicateEmail()
+    public async Task Register_AnswersAnExistingEmailLikeANewOne()
     {
-        var email = UniqueEmail();
-        await CreateUser(email);
+        var existingEmail = UniqueEmail();
+        await CreateUser(existingEmail);
         using var client = factory.CreateTestClient();
 
-        var response = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
+        var existing = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(existingEmail));
+        var fresh = await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(UniqueEmail()));
+
+        await AssertSameAnswer(fresh, existing);
+    }
+
+    [Fact]
+    public async Task Register_EmailsTheOwnerOfAnExistingAccountInsteadOfCreatingOne()
+    {
+        var email = UniqueEmail();
+        var owner = await CreateUser(email);
+        factory.EmailSender.Clear();
+        using var client = factory.CreateTestClient();
+
+        await client.PostAsJsonAsync("/api/auth/register", RegistrationRequest(email));
+
+        var sentEmail = Assert.Single(factory.EmailSender.Messages);
+        Assert.Equal(email, sentEmail.To);
+        Assert.Equal("You already have an account", sentEmail.Subject);
+        Assert.Contains("href=\"http://localhost:3000/login\"", sentEmail.HtmlMessage);
+        Assert.Contains("href=\"http://localhost:3000/forgot-password\"", sentEmail.HtmlMessage);
+        Assert.DoesNotContain("token=", sentEmail.HtmlMessage);
+
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.Equal(owner.Id, (await userManager.FindByEmailAsync(email))?.Id);
+    }
+
+    [Fact]
+    public async Task Register_ReportsAWeakPasswordWhetherOrNotTheEmailIsRegistered()
+    {
+        var existingEmail = UniqueEmail();
+        await CreateUser(existingEmail);
+        using var client = factory.CreateTestClient();
+        var existingRequest = RegistrationRequest(existingEmail);
+        existingRequest["password"] = "weak";
+        var freshRequest = RegistrationRequest(UniqueEmail());
+        freshRequest["password"] = "weak";
+
+        var existing = await client.PostAsJsonAsync("/api/auth/register", existingRequest);
+        var fresh = await client.PostAsJsonAsync("/api/auth/register", freshRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, fresh.StatusCode);
+        await AssertSameAnswer(fresh, existing);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsBadRequestForDuplicateUserName()
+    {
+        var takenUserName = $"voter{Guid.NewGuid():N}";
+        await CreateUser(UniqueEmail(), userName: takenUserName);
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(UniqueEmail());
+        request["userName"] = takenUserName;
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("DuplicateUserName", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Register_RejectsAnotherEmailAddressAsTheUsernameWhetherOrNotItIsRegistered()
+    {
+        var registeredEmail = UniqueEmail();
+        await CreateUser(registeredEmail);
+        using var client = factory.CreateTestClient();
+        var registeredRequest = RegistrationRequest(UniqueEmail());
+        registeredRequest["userName"] = registeredEmail;
+        var unknownRequest = RegistrationRequest(UniqueEmail());
+        unknownRequest["userName"] = UniqueEmail();
+
+        var registered = await client.PostAsJsonAsync("/api/auth/register", registeredRequest);
+        var unknown = await client.PostAsJsonAsync("/api/auth/register", unknownRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Contains("InvalidUserName", await unknown.Content.ReadAsStringAsync());
+        await AssertSameAnswer(unknown, registered);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Register_UsesTheEmailAsTheUserNameWhenNoneIsGiven(string? userName)
+    {
+        var email = UniqueEmail();
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(email);
+        request["userName"] = userName;
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.Equal(email, (await userManager.FindByEmailAsync(email))?.UserName);
+    }
+
+    [Fact]
+    public async Task Register_WithoutAUserNameAnswersAnExistingEmailLikeANewOne()
+    {
+        var existingEmail = UniqueEmail();
+        await CreateUser(existingEmail);
+        using var client = factory.CreateTestClient();
+        var existingRequest = RegistrationRequest(existingEmail);
+        existingRequest.Remove("userName");
+        var freshRequest = RegistrationRequest(UniqueEmail());
+        freshRequest.Remove("userName");
+
+        var existing = await client.PostAsJsonAsync("/api/auth/register", existingRequest);
+        var fresh = await client.PostAsJsonAsync("/api/auth/register", freshRequest);
+
+        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+        await AssertSameAnswer(fresh, existing);
     }
 
     [Fact]
@@ -210,7 +322,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         var registerResponse = await client.PostAsJsonAsync(
             "/api/auth/register",
             RegistrationRequest(email));
-        Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
         var message = Assert.Single(factory.EmailSender.Messages);
         var query = ReadEmailLinkQuery(message);
 
@@ -224,14 +336,18 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task ConfirmEmail_ReturnsNotFoundForUnknownEmail()
+    public async Task ConfirmEmail_AnswersAnUnknownEmailLikeABadToken()
     {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: false);
         using var client = factory.CreateTestClient();
 
-        var response = await client.GetAsync(
-            $"/api/auth/confirm-email?email={Uri.EscapeDataString(UniqueEmail())}&token=token");
+        var badToken = await client.GetAsync(
+            $"/api/auth/confirm-email?email={Uri.EscapeDataString(email)}&token=invalid-token");
+        var unknownEmail = await client.GetAsync(
+            $"/api/auth/confirm-email?email={Uri.EscapeDataString(UniqueEmail())}&token=invalid-token");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertSameAnswer(badToken, unknownEmail);
     }
 
     [Fact]
@@ -297,15 +413,19 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task ResendConfirmation_ReturnsNotFoundForUnknownEmail()
+    public async Task ResendConfirmation_AnswersAnUnknownEmailLikeAKnownOneWithoutSendingAnything()
     {
+        var knownEmail = UniqueEmail();
+        var unknownEmail = UniqueEmail();
+        await CreateUser(knownEmail, emailConfirmed: false);
+        factory.EmailSender.Clear();
         using var client = factory.CreateTestClient();
 
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/resend-confirmation",
-            new { email = UniqueEmail() });
+        var known = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { email = knownEmail });
+        var unknown = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { email = unknownEmail });
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertSameAnswer(known, unknown);
+        Assert.DoesNotContain(factory.EmailSender.Messages, message => message.To == unknownEmail);
     }
 
     [Fact]
@@ -343,15 +463,19 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task ForgotPassword_ReturnsNotFoundForUnknownEmail()
+    public async Task ForgotPassword_AnswersAnUnknownEmailLikeAKnownOneWithoutSendingAnything()
     {
+        var knownEmail = UniqueEmail();
+        var unknownEmail = UniqueEmail();
+        await CreateUser(knownEmail);
+        factory.EmailSender.Clear();
         using var client = factory.CreateTestClient();
 
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email = UniqueEmail() });
+        var known = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = knownEmail });
+        var unknown = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = unknownEmail });
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertSameAnswer(known, unknown);
+        Assert.DoesNotContain(factory.EmailSender.Messages, message => message.To == unknownEmail);
     }
 
     [Fact]
@@ -384,20 +508,19 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task ResetPassword_ReturnsNotFoundForUnknownEmail()
+    public async Task ResetPassword_AnswersAnUnknownEmailLikeABadToken()
     {
+        var email = UniqueEmail();
+        await CreateUser(email);
         using var client = factory.CreateTestClient();
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"/api/auth/reset-password?email={Uri.EscapeDataString(UniqueEmail())}&token=token")
-        {
-            Content = JsonContent.Create(new { newPassword = NewPassword })
-        };
 
-        var response = await client.SendAsync(request);
+        var badToken = await PostResetPassword(client, email, "invalid-token");
+        var unknownEmail = await PostResetPassword(client, UniqueEmail(), "invalid-token");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertSameAnswer(badToken, unknownEmail);
+        Assert.Contains("InvalidToken", await ReadErrorCodes(unknownEmail));
     }
+
 
     [Fact]
     public async Task ResetPassword_ReturnsBadRequestForInvalidToken()
@@ -474,13 +597,14 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     private async Task<ApplicationUser> CreateUser(
         string email,
         bool emailConfirmed = true,
-        string password = InitialPassword)
+        string password = InitialPassword,
+        string? userName = null)
     {
         using var scope = factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = new ApplicationUser
         {
-            UserName = email,
+            UserName = userName ?? email,
             Email = email,
             EmailConfirmed = emailConfirmed,
             FirstName = "Test",
@@ -554,6 +678,20 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         return QueryHelpers.ParseQuery(new Uri(link).Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
     }
 
+    // The status and body must match, apart from the per-request trace id.
+    private static async Task AssertSameAnswer(HttpResponseMessage expected, HttpResponseMessage actual)
+    {
+        Assert.Equal(expected.StatusCode, actual.StatusCode);
+        Assert.Equal(await ReadBodyWithoutTraceId(expected), await ReadBodyWithoutTraceId(actual));
+    }
+
+    private static async Task<string> ReadBodyWithoutTraceId(HttpResponseMessage response)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync());
+        if (body is System.Text.Json.Nodes.JsonObject problem) problem.Remove("traceId");
+        return body?.ToJsonString() ?? string.Empty;
+    }
+
     private static async Task<string[]> ReadErrorCodes(HttpResponseMessage response)
     {
         using var body = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
@@ -570,6 +708,8 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         Assert.True(plain.Success, "Expected the email body to include an absolute link.");
         return plain.Value;
     }
+    
+    private static Task<HttpResponseMessage> PostResetPassword(HttpClient client, string email, string token) => client.PostAsJsonAsync($"/api/auth/reset-password?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}", new { newPassword = NewPassword });
     
     private static string UniqueEmail() => $"auth-{Guid.NewGuid():N}@example.test";
 
