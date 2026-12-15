@@ -20,7 +20,7 @@ export async function GET(request: Request) {
         const response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/confirm-email?${query}`, { cache: 'no-store' })
 
         if (response.ok) outcome = 'confirmed'
-        else if (response.status === 400 || response.status === 404) outcome = 'invalid'
+        else if (response.status === 400) outcome = 'invalid' // a bad or expired link, or an unknown email
         else outcome = 'unavailable' // e.g. 429 (too many requests) or a server error
     } catch {
         outcome = 'unavailable'
