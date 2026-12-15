@@ -145,7 +145,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                userName: username,
+                userName: username || undefined,
                 email,
                 firstName: firstname,
                 lastName: lastname,
@@ -166,7 +166,8 @@ export async function register(prevState: RegisterFormState, formData: FormData)
     if (!response.ok) {
         const body = await readJson<ProblemDetails | IdentityError[]>(response)
 
-        // Identity failures (duplicate email, weak password...) come back as a bare array.
+        // Identity failures (taken username, weak password...) come back as a bare array.
+        // An already-registered email is not one of them: the API answers it like a new one and emails the owner.
         if (Array.isArray(body)) {
             const { fieldErrors, message } = mapIdentityErrors(body)
             return {
@@ -218,9 +219,13 @@ export async function forgotPassword(prevState: ForgotPasswordFormState, formDat
         return { error: 'We could not reach the server. Please try again shortly.', email }
     }
 
-    // A 404 means no account uses this email. Show the same confirmation anyway, so the form can't be used to find out which emails are registered.
-    if (response.ok || response.status === 404) {
+    // The API answers the same way whether or not an account uses this email.
+    if (response.ok) {
         return { sent: true, email }
+    }
+
+    if (response.status === 429) {
+        return { error: 'Too many attempts. Please wait a minute and try again.', email }
     }
 
     const problem = await readJson<ProblemDetails>(response)
@@ -251,8 +256,8 @@ export async function resendConfirmation(prevState: ResendConfirmationFormState,
         return { error: 'We could not reach the server. Please try again shortly.', email }
     }
 
-    // A 404 means no account uses this email. Show the same confirmation anyway, so the form can't be used to find out which emails are registered.
-    if (response.ok || response.status === 404) {
+    // The API answers the same way whether or not an account uses this email.
+    if (response.ok) {
         return { sent: true, email }
     }
 
@@ -299,9 +304,7 @@ export async function resetPassword(email: string, token: string, prevState: Res
         return { message: 'Too many attempts. Please wait a minute and try again.' }
     }
 
-    // An unknown email gets the same answer as a bad token, so this page doesn't reveal which emails are registered.
-    if (response.status === 404) return { invalidLink: true }
-
+    // The API answers an unknown email the same way as a bad token.
     const problem = await readJson<ProblemDetails & { codes?: string[] }>(response)
 
     if (response.status === 400 && problem?.codes?.includes('InvalidToken')) return { invalidLink: true }
@@ -358,7 +361,7 @@ function mapIdentityErrors(errors: IdentityError[]): { fieldErrors: RegisterForm
     for (const { code = '', description = '' } of errors) {
         if (code.startsWith('Password')) {
             fieldErrors.password = [...(fieldErrors.password ?? []), description]
-        } else if (code === 'DuplicateEmail' || code === 'InvalidEmail') {
+        } else if (code === 'InvalidEmail') {
             fieldErrors.email = [...(fieldErrors.email ?? []), description]
         } else if (code === 'DuplicateUserName' || code === 'InvalidUserName') {
             fieldErrors.username = [...(fieldErrors.username ?? []), description]

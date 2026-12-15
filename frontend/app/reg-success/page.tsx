@@ -9,11 +9,12 @@ export default function Page() {
       <Panel>
         <PanelHeader
           icon={<MailCheck className="size-6" aria-hidden />}
-          title="Registration successful"
+          title="Check your email"
           description="One more step before you can sign in."
         />
+        {/* The API answers the same way for a new and an already-registered email, so this page must not assume an account was created. */}
         <p className="mb-6 text-sm leading-relaxed text-cei-ink">
-          We&apos;ve sent a confirmation link to your email address. Confirm your email, then sign in to your account.
+          We&apos;ve sent an email to the address you entered. Follow the link in it to finish registering, then sign in to your account.
         </p>
         <Link
           href="/login"

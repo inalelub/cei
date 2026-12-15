@@ -43,9 +43,13 @@ sequenceDiagram
 
     U->>W: Opens /register and submits the form
     W->>A: POST /api/auth/register
-    A->>A: Checks ID number, age 18+, phone number, address
-    A->>M: Sends "Confirm your email" with a link to /confirm-email
-    A-->>W: 201 Created
+    A->>A: Checks ID number, age 18+, phone number, address, username, password
+    alt Email is new
+        A->>M: Sends "Confirm your email" with a link to /confirm-email
+    else Email already has an account
+        A->>M: Sends "You already have an account" with links to /login and /forgot-password
+    end
+    A-->>W: 200 OK (the same answer in both cases)
     W-->>U: Shows /reg-success ("check your email")
     U->>M: Opens the email and clicks "Confirm my email"
     M->>W: GET /confirm-email?email=…&token=…
@@ -64,6 +68,7 @@ sequenceDiagram
 ```
 
 - The link works for **15 minutes**.
+- The API never reveals whether an email is registered. Registration, `resend-confirmation` and `forgot-password` answer the same way for a known and an unknown email, and `confirm-email` and `reset-password` answer an unknown email the same way as a bad link.
 - `/confirm-email` is a *route handler*: it has no page of its own. It confirms the account, then redirects, so the token does not stay in the address bar. On failure it keeps the email (not the token) so `/resend-confirmation` can be filled in.
 - `/resend-confirmation` can also be reached from `/reg-success` ("Didn't get the email?") and from `/login` when sign-in is refused because the email is not confirmed.
 

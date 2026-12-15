@@ -54,7 +54,8 @@ export function RegisterForm() {
             autoComplete="tel" placeholder="0754863125" defaultValue={values.phonenumber}
             errors={errors.phonenumber} required />
           <TextField name="username" label="Username" autoComplete="username" placeholder="johndoe"
-            defaultValue={values.username} errors={errors.username} required />
+            defaultValue={values.username} errors={errors.username} optional
+            hint="Leave blank to sign in with your email address." />
           <TextField name="email" label="Email" type="email" autoComplete="email" placeholder="johndoe@example.com"
             defaultValue={values.email} errors={errors.email}
             hint="We'll send a confirmation link to this address." required />

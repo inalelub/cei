@@ -135,7 +135,7 @@ CI runs `lint`, `typecheck` and `build` on every pull request to `main`.
 
 ## Authentication
 
-The frontend sends login and registration requests to the backend. Login forwards the API's session cookie to the browser. The Next.js server forwards that cookie on party and voting requests. All voting routes enforce authentication and prevent duplicate votes on the backend side.
+The frontend sends login and registration requests to the backend. The username is optional when registering: left blank, the email becomes the username, and the voter signs in with their email. Login forwards the API's session cookie to the browser. The Next.js server forwards that cookie on party and voting requests. All voting routes enforce authentication and prevent duplicate votes on the backend side.
 
 ### Email links
 

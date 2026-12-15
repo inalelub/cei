@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using static backend.Helpers.IdentityEndpointHelpers;
 
 namespace backend.Endpoints;
 
@@ -62,6 +63,7 @@ public static class IdentityEndpoints
             }
 
             var addressErrors = AddressValidator.Validate(dto.Address);
+            
             if (addressErrors.Count > 0)
             {
                 logger.LogWarning("Registration rejected: missing or invalid address.");
@@ -70,7 +72,7 @@ public static class IdentityEndpoints
 
             var user = new ApplicationUser
             {
-                UserName = dto.UserName ?? dto.Email,
+                UserName = string.IsNullOrWhiteSpace(dto.UserName) ? dto.Email : dto.UserName,
                 Email = dto.Email,
                 FirstName = dto.FirstName,
                 LastName = dto.LastName,
@@ -86,10 +88,30 @@ public static class IdentityEndpoints
                 },
             };
 
-            var result = await userManager.CreateAsync(user, dto.Password);
+            // Check the username and password before looking at the email, so a mistake there is reported whether the email is already registered.
+            var validationErrors = await ValidateNewUser(userManager, user, dto.Password);
             
+            if (validationErrors.Count > 0)
+            {
+                logger.LogWarning("Registration rejected: invalid username or password. Errors: {Errors}", string.Join(", ", validationErrors.Select(error => error.Code)));
+                return TypedResults.BadRequest(validationErrors);
+            }
+
+            if (await userManager.FindByEmailAsync(user.Email) is not null)
+            {
+                return await AnswerExistingAccount(emailSender, frontend.Value.BaseUrl, user.Email, logger);
+            }
+
+            var result = await userManager.CreateAsync(user, dto.Password);
+
             if (!result.Succeeded)
             {
+                // Someone registered the same email between the check above and now.
+                if (result.Errors.Any(error => error.Code == DuplicateEmailCode))
+                {
+                    return await AnswerExistingAccount(emailSender, frontend.Value.BaseUrl, user.Email, logger);
+                }
+
                 logger.LogError("Failed to create user.");
                 return TypedResults.BadRequest(result.Errors);
             }
@@ -99,8 +121,8 @@ public static class IdentityEndpoints
 
             await emailSender.SendEmailAsync(user.Email, subject: "Confirm your email", htmlMessage: message);
 
-            logger.LogInformation("User created successfully.");
-            return TypedResults.Created($"/api/auth/{user.Id}", new { userId = user.Id, user.Email });
+            logger.LogInformation("User {UserId} created successfully.", user.Id);
+            return RegistrationAccepted();
         }
 
         static async Task<IResult> Login(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, [FromBody] LoginDto dto, ILogger<ApplicationUser> logger)
@@ -149,20 +171,15 @@ public static class IdentityEndpoints
             if (user == null)
             {
                 logger.LogWarning("Email confirmation requested for an unknown email address.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status404NotFound,
-                    title: "User not found",
-                    detail: "No account exists for the provided email address.");
+                return EmailConfirmationFailed();
             }
 
             var result = await userManager.ConfirmEmailAsync(user, token);
+            
             if (!result.Succeeded)
             {
                 logger.LogWarning("Email confirmation failed for user {UserId}. Errors: {Errors}", user.Id, string.Join(", ", result.Errors.Select(error => error.Code)));
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Email confirmation failed",
-                    detail: string.Join(" ", result.Errors.Select(error => error.Description)));
+                return EmailConfirmationFailed();
             }
 
             logger.LogInformation("Email confirmed successfully for user {UserId}.", user.Id);
@@ -171,14 +188,14 @@ public static class IdentityEndpoints
 
         static async Task<IResult> ResendConfirmation(UserManager<ApplicationUser> userManager, IEmailSender emailSender, IOptions<FrontendSettings> frontend, [FromBody] ResendConfirmationDto dto, ILogger<ApplicationUser> logger)
         {
+            var answer = TypedResults.Ok(new { message = "If an account uses this email, a new confirmation link is on its way." });
+
             var user = await userManager.FindByEmailAsync(dto.Email);
+            
             if (user == null)
             {
                 logger.LogWarning("Email confirmation requested for an unknown email address.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status404NotFound,
-                    title: "User not found",
-                    detail: "No account exists for the provided email address.");
+                return answer;
             }
 
             var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
@@ -187,19 +204,18 @@ public static class IdentityEndpoints
             await emailSender.SendEmailAsync(user.Email!, subject: "Confirm your email", htmlMessage: message);
 
             logger.LogInformation("Confirmation email resent to user {UserId}.", user.Id);
-            return TypedResults.Ok(new { message = "Confirmation email resent." });
+            return answer;
         }
 
         static async Task<IResult> ForgotPassword(UserManager<ApplicationUser> userManager, IEmailSender emailSender, IOptions<FrontendSettings> frontend, [FromBody] ForgotPasswordDto dto, ILogger<ApplicationUser> logger)
         {
+            var answer = TypedResults.Ok(new { message = "If an account uses this email, a password reset link is on its way." });
+
             var user = await userManager.FindByEmailAsync(dto.Email);
             if (user == null)
             {
                 logger.LogWarning("Password reset requested for an unknown email address.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status404NotFound,
-                    title: "User not found",
-                    detail: "No account exists for the provided email address.");
+                return answer;
             }
 
             var token = await userManager.GeneratePasswordResetTokenAsync(user);
@@ -208,7 +224,7 @@ public static class IdentityEndpoints
             await emailSender.SendEmailAsync(user.Email!, subject: "Reset your password", htmlMessage: message);
             logger.LogInformation("Password reset email sent to user {UserId}.", user.Id);
 
-            return TypedResults.Ok(new { message = "Password reset email sent." });
+            return answer;
         }
 
         static async Task<IResult> ResetPassword(UserManager<ApplicationUser> userManager, ILogger<ApplicationUser> logger, [FromBody] ResetPasswordDto dto, [FromQuery] string email, [FromQuery] string token)
@@ -218,16 +234,18 @@ public static class IdentityEndpoints
             if (user == null)
             {
                 logger.LogWarning("Password reset requested for an unknown email address.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status404NotFound,
-                    title: "User not found",
-                    detail: "No account exists for the provided email address.");
+                return InvalidResetLink();
             }
 
             var result = await userManager.ResetPasswordAsync(user, token, dto.NewPassword);
+            
             if (!result.Succeeded)
             {
                 logger.LogWarning("Failed to reset password for user {UserId}. Errors: {Errors}", user.Id, string.Join(", ", result.Errors.Select(error => error.Code)));
+
+                if (result.Errors.Any(error => error.Code == InvalidTokenCode)) return InvalidResetLink();
+
+                // Only reachable with a valid token, so the password rules can be reported as they are.
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "Password reset failed",

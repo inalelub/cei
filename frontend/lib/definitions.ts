@@ -70,7 +70,8 @@ function addressLine(label: string) {
 
 export const RegisterFormScheme = z
     .object({
-        username: z.string().trim().min(3, { error: 'Username must be at least 3 characters long.' }),
+        username: z.string().trim()
+            .refine((username) => username === '' || username.length >= 3, { error: 'Username must be at least 3 characters long.' }),
         email: z.email({ error: 'Please enter a valid email address.' }).trim(),
         firstname: z.string().trim().min(2, { error: 'First name must be at least 2 characters long.' })
             .regex(/^[a-zA-Z\-éèêëÉÈÊË\s]+$/, { error: 'First name can only contain letters, spaces and hyphens.' }),
@@ -99,6 +100,10 @@ export const RegisterFormScheme = z
     .refine((data) => data.password === data.confirmpassword, {
         path: ['confirmpassword'],
         error: 'Passwords do not match.',
+    })
+    .refine((data) => !data.username.includes('@') || data.username.toLowerCase() === data.email.toLowerCase(), {
+        path: ['username'],
+        error: "Your username can't be an email address other than the one you're registering with.",
     })
 
 export type RegisterFormErrors = {
