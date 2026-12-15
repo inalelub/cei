@@ -23,7 +23,7 @@ Registration, login, email confirmation, and password recovery are public. Logou
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/auth/register` | Register a new user (requires `Email`, `Password`, `FirstName`, `LastName`, `IdentityNumber`, `PhoneNumber` (10 digits), `Address` (`Street`, `Suburb`, `City`, `Province` as `EC`/`FS`/`GP`/`KZN`/`LP`/`MP`/`NW`/`NC`/`WC`, `PostalCode` of 4 digits); optional `UserName`) |
+| POST | `/api/auth/register` | Register a new user (requires `Email`, `Password`, `FirstName`, `LastName`, `IdentityNumber`, `PhoneNumber` (10 digits), `Address` (`Street`, `Suburb`, `City`, `Province` as `EC`/`FS`/`GP`/`KZN`/`LP`/`MP`/`NW`/`NC`/`WC`, `PostalCode` of 4 digits); optional `UserName`, which becomes the email when missing or blank) |
 | POST | `/api/auth/login` | Authenticate (requires `UserName`, `Password`; email must be confirmed) |
 | POST | `/api/auth/logout` | Sign out (requires auth) |
 | GET | `/api/auth/confirm-email` | Confirm email via `?email={email}&token={token}` |
@@ -31,6 +31,12 @@ Registration, login, email confirmation, and password recovery are public. Logou
 | POST | `/api/auth/forgot-password` | Send a password reset link |
 | POST | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in the body. Failures include Identity error `codes` (for example `InvalidToken`) |
 | GET | `/api/auth/me` | Get the authenticated user's profile |
+
+These endpoints never reveal whether an email is registered:
+
+- `register` answers `200` with "Check your email to finish registering" for a new and an already-registered email. A new email gets the confirmation link; for a registered one, nothing is created and the owner gets a "You already have an account" email with links to sign in or reset their password. Mistakes in the other fields (ID number, address, username, password) are still reported in both cases. The username may be the email being registered (it is by default), but not any other email address, since a "username taken" error would reveal that address.
+- `resend-confirmation` and `forgot-password` answer `200` with the same message whether or not the email is registered, and send an email only when it is.
+- `confirm-email` and `reset-password` answer an unknown email exactly like a bad or expired token (`400`; `reset-password` includes the `InvalidToken` code).
 
 ### Voting (`/api/voting`)
 
