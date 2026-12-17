@@ -24,8 +24,9 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      # Repository root, so the sibling cei.ServiceDefaults project is in the build context.
+      context: .
+      dockerfile: backend/Dockerfile
     image: backend:local
     ports:
       - "5102:8080"
