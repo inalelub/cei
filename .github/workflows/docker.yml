@@ -1,0 +1,31 @@
+name: docker
+
+# Builds the Compose images so a broken Dockerfile or build context is caught before merge.
+# Only runs when files that go into the images change.
+on:
+  push:
+    branches: [ "main" ]
+    paths: &image-paths
+      - "compose.yaml"
+      - ".dockerignore"
+      - "backend/**"
+      - "cei.ServiceDefaults/**"
+      - "frontend/**"
+      - ".github/workflows/docker.yml"
+  pull_request:
+    branches: [ "main" ]
+    paths: *image-paths
+
+jobs:
+  compose-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build
+        env:
+          # Not used by the build itself; set so Compose doesn't warn about an unset variable.
+          MSSQL_SA_PASSWORD: unused-at-build-time
