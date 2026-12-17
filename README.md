@@ -110,6 +110,20 @@ Votes are only accepted from `Election:Start` (inclusive) to `Election:End` (exc
 
 Outside the period `POST /api/voting/vote` returns `403` with `codes` set to `["ElectionNotStarted"]` or `["ElectionEnded"]`, plus the configured `start` and `end`. Changing the period needs an API restart.
 
+## Rate limits and client addresses
+
+Register, login, resend-confirmation, forgot-password and reset-password share a limit of 10 requests a minute per browser address (`RateLimiting:Auth`). Votes are limited per signed-in user instead (`RateLimiting:Votes`).
+
+Browsers never call the API; the frontend server does. So the frontend sends the browser's address in `X-Forwarded-For`, and the API uses it only when the request comes from an address it trusts. Anyone else's `X-Forwarded-For` is ignored, so a caller cannot get around the limit by claiming another address. If the API does not trust the frontend, every user shares the frontend's single allowance.
+
+| Setting | Where | What it is |
+|---|---|---|
+| `ForwardedHeaders__KnownProxies__0`, `__1`, … | API | The frontend server's address. Loopback is always trusted, which covers `dotnet run` and Aspire. |
+| `ForwardedHeaders__KnownNetworks__0`, … | API | A range such as `10.0.0.0/24`, when the frontend's address is not fixed |
+| `TRUSTED_PROXY_COUNT` | Frontend | How many reverse proxies (load balancer, ingress) sit in front of the frontend. Defaults to `0`. |
+
+Docker Compose gives the frontend the fixed address `172.30.0.10` and trusts it. When browsers reach the frontend directly (`TRUSTED_PROXY_COUNT=0`), they can send their own `X-Forwarded-For` and the frontend cannot tell it apart from the real one, so a public deployment should sit behind at least one reverse proxy, with the count set to match.
+
 ## Project Structure
 
 ```

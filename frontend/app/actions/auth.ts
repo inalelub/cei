@@ -15,6 +15,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { API_INTERNAL_BASE_URL } from "@/lib/api";
 import { cookieHeader, IDENTITY_COOKIE_PREFIX } from "@/lib/session";
+import { forwardedForHeader } from "@/lib/client-ip";
 
 type IdentityError = { 
     code?: string; 
@@ -44,7 +45,7 @@ export async function login(prevState: LoginFormState, formData: FormData): Prom
     try {
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/login`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
             body: JSON.stringify({ userName: username, password }),
             cache: 'no-store',
         })
@@ -143,7 +144,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
     try {
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/register`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
             body: JSON.stringify({
                 userName: username || undefined,
                 email,
@@ -211,7 +212,7 @@ export async function forgotPassword(prevState: ForgotPasswordFormState, formDat
     try {
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/forgot-password`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
             body: JSON.stringify({ email }),
             cache: 'no-store',
         })
@@ -248,7 +249,7 @@ export async function resendConfirmation(prevState: ResendConfirmationFormState,
     try {
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/resend-confirmation`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
             body: JSON.stringify({ email }),
             cache: 'no-store',
         })
@@ -290,7 +291,7 @@ export async function resetPassword(email: string, token: string, prevState: Res
         const query = new URLSearchParams({ email, token })
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/reset-password?${query}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
             body: JSON.stringify({ newPassword: validatedForm.data.password }),
             cache: 'no-store',
         })

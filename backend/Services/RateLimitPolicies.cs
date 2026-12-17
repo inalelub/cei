@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace backend.Services;
 
-/// <summary>Request limits (votes per user, auth per IP), bound from the "RateLimiting" configuration section.</summary>
+/// <summary>Request limits (votes per user, auth per browser IP), bound from the "RateLimiting" configuration section.</summary>
 public sealed class RateLimitSettings
 {
     public const string SectionName = "RateLimiting";
@@ -54,7 +54,8 @@ public static class RateLimitPolicies
         return services;
     }
 
-    // RemoteIpAddress is the direct peer. Behind a reverse proxy it is the proxy's address, so enable forwarded headers (UseForwardedHeaders) there or every client will share a single limit.
+    // UseForwardedHeaders has already replaced RemoteIpAddress with the browser's address when the request came from
+    // the trusted frontend (see ForwardedHeadersSetup), so auth attempts are counted per browser, not shared by everyone.
     public static string ClientIp(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
     private static string SanitizeForLog(string? value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Replace("\r", string.Empty).Replace("\n", string.Empty);

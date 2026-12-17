@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using backend.Data;
 using backend.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,11 +22,33 @@ public static class RateLimitTestExtensions
 
     public static WebApplicationFactory<Program> WithRateLimits(this AuthApiFactory factory, int votes, int auth) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
             services.PostConfigure<RateLimitSettings>(settings =>
             {
                 settings.Votes.PermitLimit = votes;
                 settings.Auth.PermitLimit = auth;
-            })));
+            });
+            services.AddTransient<IStartupFilter, PeerAddressFromTestHeader>();
+        }));
+}
+
+/// <summary>
+/// The test server has no real connection, so requests carrying <see cref="HeaderName"/> are given that address
+/// as their peer before any of the app's middleware runs (forwarded headers included), as if they arrived over TCP from it.
+/// </summary>
+public sealed class PeerAddressFromTestHeader : IStartupFilter
+{
+    public const string HeaderName = "X-Test-Peer-Address";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((context, nextMiddleware) =>
+        {
+            if (IPAddress.TryParse(context.Request.Headers[HeaderName], out var peer)) context.Connection.RemoteIpAddress = peer;
+            return nextMiddleware(context);
+        });
+        next(app);
+    };
 }
 
 public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
@@ -58,6 +82,50 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
         var response = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "nobody@example.test" });
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Auth_LimitIsCountedPerBrowserBehindTheFrontend()
+    {
+        // Every auth request comes from the frontend server, so one browser using up the limit must not block another.
+        await using var limited = factory.WithRateLimits(votes: 100, auth: 1);
+        using var client = limited.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var first = await LoginFrom(client, peer: Frontend, forwardedFor: "198.51.100.1");
+        var firstAgain = await LoginFrom(client, peer: Frontend, forwardedFor: "198.51.100.1");
+        var second = await LoginFrom(client, peer: Frontend, forwardedFor: "198.51.100.2");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, firstAgain.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Auth_ForwardedForFromAnUntrustedCallerIsIgnored()
+    {
+        // A caller reaching the API directly cannot dodge the limit by claiming a new address on each request.
+        await using var limited = factory.WithRateLimits(votes: 100, auth: 1);
+        using var client = limited.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var first = await LoginFrom(client, peer: "203.0.113.7", forwardedFor: "198.51.100.1");
+        var second = await LoginFrom(client, peer: "203.0.113.7", forwardedFor: "198.51.100.2");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Auth_OnlyTheAddressTheFrontendAddedIsTrusted()
+    {
+        // A browser can put its own X-Forwarded-For in front of the frontend's entry; only the right-most one counts.
+        await using var limited = factory.WithRateLimits(votes: 100, auth: 1);
+        using var client = limited.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var first = await LoginFrom(client, peer: Frontend, forwardedFor: "192.0.2.1, 198.51.100.1");
+        var second = await LoginFrom(client, peer: Frontend, forwardedFor: "192.0.2.2, 198.51.100.1");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
     }
 
     [Fact]
@@ -97,6 +165,20 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, firstAgain.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
+    }
+
+    // The frontend server runs on the same machine in development, and loopback is trusted by default.
+    private const string Frontend = "127.0.0.1";
+
+    private static Task<HttpResponseMessage> LoginFrom(HttpClient client, string peer, string forwardedFor)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new { userName = "nobody@example.test", password = "wrong" })
+        };
+        request.Headers.Add(PeerAddressFromTestHeader.HeaderName, peer);
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return client.SendAsync(request);
     }
 
     private static async Task<HttpClient> SignInNewVoter(WebApplicationFactory<Program> app)
