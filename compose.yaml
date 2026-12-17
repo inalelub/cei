@@ -37,6 +37,8 @@ services:
       Frontend__BaseUrl: http://localhost:3000
       Election__Start: ${ELECTION_START:-2000-01-01T00:00:00Z}
       Election__End: ${ELECTION_END:-2100-01-01T00:00:00Z}
+      # Only the frontend may tell the API which browser a request is for (X-Forwarded-For).
+      ForwardedHeaders__KnownProxies__0: 172.30.0.10
     depends_on:
       - db
       - mailpit
@@ -56,6 +58,12 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       API_INTERNAL_BASE_URL: http://backend:8080
+      # Browsers connect straight to this container; raise it when a reverse proxy sits in front.
+      TRUSTED_PROXY_COUNT: "0"
+    networks:
+      default:
+        # Fixed so the API can trust this address (ForwardedHeaders__KnownProxies__0 above).
+        ipv4_address: 172.30.0.10
     depends_on:
       - backend
     restart: unless-stopped
@@ -65,6 +73,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          # Other containers get addresses from the upper half, so none can take the frontend's fixed 172.30.0.10.
+          ip_range: 172.30.0.128/25
 
 volumes:
   sqlvolume:

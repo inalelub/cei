@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { API_INTERNAL_BASE_URL } from '@/lib/api'
 import { cookieHeader, isSignedOutResponse } from '@/lib/session'
+import { forwardedForHeader } from '@/lib/client-ip'
 
 export type VoteState = {
     error: string | null
@@ -34,7 +35,7 @@ export async function castVote(_prevState: VoteState, partyId: string): Promise<
     try {
         response = await fetch(`${API_INTERNAL_BASE_URL}/api/voting/vote?partyId=${partyId}`, {
             method: 'POST',
-            headers: { Cookie: await cookieHeader() },
+            headers: { Cookie: await cookieHeader(), ...(await forwardedForHeader()) },
             cache: 'no-store',
             redirect: 'manual',
         })
