@@ -39,9 +39,13 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
 
 var app = builder.Build();
+
+// First, so the rate limiter and logs see the browser's address instead of the frontend server's.
+app.UseForwardedHeaders();
 
 // Dev only: bring the database schema up to date with the latest EF Core migrations on startup.
 if (app.Environment.IsDevelopment())
