@@ -68,7 +68,7 @@ Update `appsettings.Development.json`:
 }
 ```
 
-Or set the connection string via the `MSSQL_SA_PASSWORD` and `BACKEND_DEVELOPMENT_DATABASE_PASSWORD` environment variables used by `compose.yaml`.
+With Docker Compose, `compose.yaml` builds the connection string for you from the `MSSQL_SA_PASSWORD` environment variable (the backend logs in as `sa`).
 
 ### 2. Apply EF Core migrations
 

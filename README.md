@@ -52,7 +52,6 @@ Set the SQL Server password and start all services. You can create your own .env
 
 ```bash
 export MSSQL_SA_PASSWORD="YourStrongPassword"
-export BACKEND_DEVELOPMENT_DATABASE_PASSWORD="YourStrongPassword"
 docker compose up --build -d
 ```
 
