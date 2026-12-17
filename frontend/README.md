@@ -35,6 +35,8 @@ The Next.js frontend for the CEI voting portal. It provides user registration, l
 
 Only the Next.js server calls the backend API; the browser does not. The API address defaults to `http://localhost:5102`. Set `API_INTERNAL_BASE_URL` to change it. It is read when the app runs, so changing it does not require a rebuild.
 
+The auth and vote actions pass the browser's address to the API in `X-Forwarded-For` (`lib/client-ip.ts`), so the API's auth rate limit is counted per browser rather than shared by everyone. Set `TRUSTED_PROXY_COUNT` to the number of reverse proxies in front of this server (default `0`). See "Rate limits and client addresses" in the root README.
+
 ### Authentication (`/api/auth`)
 
 - **POST** `/api/auth/register` — Register a new user
