@@ -11,10 +11,14 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["backend.csproj", "."]
-RUN dotnet restore "./backend.csproj"
-COPY . .
-WORKDIR "/src/."
+# The build context is the repository root (see compose.yaml) because backend.csproj
+# references the sibling cei.ServiceDefaults project.
+COPY ["backend/backend.csproj", "backend/"]
+COPY ["cei.ServiceDefaults/cei.ServiceDefaults.csproj", "cei.ServiceDefaults/"]
+RUN dotnet restore "backend/backend.csproj"
+COPY backend/ backend/
+COPY cei.ServiceDefaults/ cei.ServiceDefaults/
+WORKDIR "/src/backend"
 RUN dotnet build "./backend.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 # This stage is used to publish the service project to be copied to the final stage

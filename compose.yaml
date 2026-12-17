@@ -24,15 +24,16 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      # Repository root, so the sibling cei.ServiceDefaults project is in the build context.
+      context: .
+      dockerfile: backend/Dockerfile
     image: backend:local
     ports:
       - "5102:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
-      ConnectionStrings__DefaultConnection: "Server=db,1433;Database=cei;User Id=sa;Password=${BACKEND_DEVELOPMENT_DATABASE_PASSWORD};Encrypt=True;TrustServerCertificate=True"
+      ConnectionStrings__DefaultConnection: "Server=db,1433;Database=cei;User Id=sa;Password=${MSSQL_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
       Cors__AllowedOrigins__0: http://localhost:3000
       Frontend__BaseUrl: http://localhost:3000
       Election__Start: ${ELECTION_START:-2000-01-01T00:00:00Z}

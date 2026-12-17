@@ -28,3 +28,13 @@ README.md
 !.git/config
 !.git/packed-refs
 !.git/refs/heads/**
+# Not needed by any image built from the repository root (the backend)
+.github
+.idea
+.env*
+frontend
+docs
+tests
+cei.AppHost
+*.sln
+*.user
