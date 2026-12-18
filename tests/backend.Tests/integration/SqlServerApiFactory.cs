@@ -21,7 +21,8 @@ public sealed class SqlServerApiFactory : WebApplicationFactory<Program>
     // One container for the whole test run (starting SQL Server takes several seconds); each factory gets its own database on it, so tests stay isolated.
     private static readonly Lazy<Task<MsSqlContainer>> Container = new(async () =>
     {
-        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+        // Same version as compose.yaml and cei.AppHost, so tests run against what the app runs on.
+        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04").Build();
         await container.StartAsync();
         return container;
     });

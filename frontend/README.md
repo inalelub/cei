@@ -56,7 +56,7 @@ Voting endpoints require the authenticated session cookie. Server components loa
 ## Prerequisites
 
 - Node.js 20+
-- Bun 1.3+
+- Bun 1.4+
 - The backend API running locally (or via Aspire/Compose)
 
 ## Getting Started

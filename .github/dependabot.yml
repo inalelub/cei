@@ -1,0 +1,45 @@
+version: 2
+
+# Some versions live in files Dependabot can't update, so change those by hand in its PR:
+# - Bun (frontend/Dockerfile): packageManager in frontend/package.json
+# - SQL Server (compose.yaml): cei.AppHost/AppHost.cs and SqlServerApiFactory.cs in the tests
+# - Mailpit (compose.yaml): cei.AppHost/AppHost.cs
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # 3.x breaks the build: it needs Microsoft.AspNetCore.OpenApi 11, so .NET 11.
+      - dependency-name: Microsoft.OpenApi
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: bun
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      bun:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

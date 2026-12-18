@@ -72,11 +72,11 @@ if (app.Environment.IsDevelopment())
 
 app.MapDefaultEndpoints();
 
+app.UseHttpsRedirection();
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
-app.UseHttpsRedirection();
 
 app.MapIdentityApiEndpoints();
 app.MapVotingEndpoints();
