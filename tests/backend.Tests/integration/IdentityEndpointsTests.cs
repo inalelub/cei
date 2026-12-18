@@ -34,31 +34,114 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("012345678")]
-    [InlineData("01234567890")]
-    [InlineData("01234abcde")]
-    [InlineData("0123456789\n")]
-    public async Task Register_ReturnsBadRequestForInvalidPhoneNumber(string? phoneNumber)
+    [InlineData("email", null, "Email")]
+    [InlineData("email", "", "Email")]
+    [InlineData("email", "not-an-email", "Email")]
+    [InlineData("email", "two words@example.test", "Email")]
+    [InlineData("email", "voter@localhost", "Email")]
+    [InlineData("userName", "ab", "UserName")]
+    [InlineData("firstName", null, "FirstName")]
+    [InlineData("firstName", "   ", "FirstName")]
+    [InlineData("firstName", "A", "FirstName")]
+    [InlineData("firstName", "<123>", "FirstName")]
+    [InlineData("lastName", null, "LastName")]
+    [InlineData("lastName", "A", "LastName")]
+    [InlineData("lastName", "<123>", "LastName")]
+    [InlineData("identityNumber", null, "IdentityNumber")]
+    [InlineData("identityNumber", "900101", "IdentityNumber")]
+    [InlineData("identityNumber", "9013015009087", "IdentityNumber")]
+    [InlineData("identityNumber", "9001015009287", "IdentityNumber")]
+    [InlineData("identityNumber", "0102295009087", "IdentityNumber")] // 2001 was not a leap year
+    [InlineData("phoneNumber", null, "PhoneNumber")]
+    [InlineData("phoneNumber", "", "PhoneNumber")]
+    [InlineData("phoneNumber", "012345678", "PhoneNumber")]
+    [InlineData("phoneNumber", "01234567890", "PhoneNumber")]
+    [InlineData("phoneNumber", "01234abcde", "PhoneNumber")]
+    [InlineData("phoneNumber", "0123456789\n", "PhoneNumber")]
+    [InlineData("password", null, "Password")]
+    [InlineData("password", "", "Password")]
+    public async Task Register_ReturnsFieldErrorForInvalidInput(string field, string? value, string errorKey)
     {
-        using var client = factory.CreateTestClient();
-        var email = UniqueEmail();
+        var request = RegistrationRequest(UniqueEmail());
+        request[field] = value;
 
-        var response = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email,
-            userName = email,
-            firstName = "Test",
-            lastName = "Voter",
-            identityNumber = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
-            phoneNumber,
-            password = InitialPassword,
-            address = ValidAddress()
-        });
+        await AssertRejected(request, errorKey);
+    }
+
+    [Theory]
+    [InlineData("email", "Email")]
+    [InlineData("userName", "UserName")]
+    [InlineData("firstName", "FirstName")]
+    [InlineData("lastName", "LastName")]
+    public async Task Register_ReturnsFieldErrorWhenLongerThanTheDatabaseColumn(string field, string errorKey)
+    {
+        var request = RegistrationRequest(UniqueEmail());
+        request[field] = field == "email" ? new string('a', 117) + "@example.test" : new string('a', 129);
+
+        await AssertRejected(request, errorKey);
+    }
+
+    [Theory]
+    [InlineData("email", "Email")]
+    [InlineData("firstName", "FirstName")]
+    [InlineData("lastName", "LastName")]
+    [InlineData("identityNumber", "IdentityNumber")]
+    [InlineData("phoneNumber", "PhoneNumber")]
+    [InlineData("password", "Password")]
+    public async Task Register_ReturnsFieldErrorForAMissingField(string field, string errorKey)
+    {
+        var request = RegistrationRequest(UniqueEmail());
+        request.Remove(field);
+
+        await AssertRejected(request, errorKey);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsFieldErrorForApplicantsUnder18()
+    {
+        var request = RegistrationRequest(UniqueEmail());
+        request["identityNumber"] = DateTime.UtcNow.AddYears(-17).ToString("yyMMdd") + "5009087";
+
+        await AssertRejected(request, "IdentityNumber");
+    }
+
+    [Theory]
+    [InlineData("Short1!", "PasswordTooShort")]
+    [InlineData("lowercase1!", "PasswordRequiresUpper")]
+    [InlineData("UPPERCASE1!", "PasswordRequiresLower")]
+    [InlineData("NoNumbers!", "PasswordRequiresDigit")]
+    [InlineData("NoSpecial1", "PasswordRequiresNonAlphanumeric")]
+    public async Task Register_EnforcesTheSamePasswordRulesAsTheFrontend(string password, string errorCode)
+    {
+        var email = UniqueEmail();
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(email);
+        request["password"] = password;
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.DoesNotContain(factory.EmailSender.Messages, message => message.To == email);
+        var errors = await response.Content.ReadFromJsonAsync<IdentityError[]>();
+        Assert.Equal(errorCode, Assert.Single(errors!).Code);
+        await AssertNoUser(email);
+    }
+
+    [Theory]
+    [InlineData("/api/auth/login", "userName", "UserName")]
+    [InlineData("/api/auth/login", "password", "Password")]
+    [InlineData("/api/auth/forgot-password", "email", "Email")]
+    [InlineData("/api/auth/resend-confirmation", "email", "Email")]
+    [InlineData("/api/auth/reset-password?email=voter@example.test&token=any", "newPassword", "NewPassword")]
+    public async Task OtherAuthEndpoints_ReturnFieldErrorForNull(string url, string field, string errorKey)
+    {
+        using var client = factory.CreateTestClient();
+        var request = new Dictionary<string, string?> { ["userName"] = "voter", ["password"] = InitialPassword, [field] = null };
+
+        var response = await client.PostAsJsonAsync(url, request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        Assert.Equal(errorKey, Assert.Single(problem!.Errors).Key);
     }
 
     [Fact]
@@ -628,20 +711,25 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // Registers with the given address and expects one validation error, and no account.
     private async Task AssertAddressRejected(Dictionary<string, string?>? address, string errorKey)
     {
-        var email = UniqueEmail();
-        using var client = factory.CreateTestClient();
-        var request = RegistrationRequest(email);
+        var request = RegistrationRequest(UniqueEmail());
         request["address"] = address;
+
+        await AssertRejected(request, errorKey);
+    }
+
+    // Registers and expects a validation error for that field only, and no account.
+    private async Task AssertRejected(Dictionary<string, object?> request, string errorKey)
+    {
+        using var client = factory.CreateTestClient();
 
         var response = await client.PostAsJsonAsync("/api/auth/register", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
         Assert.Equal(errorKey, Assert.Single(problem!.Errors).Key);
-        await AssertNoUser(email);
+        if (request.GetValueOrDefault("email") is string email) await AssertNoUser(email);
     }
 
     private async Task AssertNoUser(string email)

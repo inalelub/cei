@@ -1,5 +1,4 @@
 ﻿using System.Security.Claims;
-using System.Text.RegularExpressions;
 using backend.Data;
 using backend.Helpers;
 using backend.Models;
@@ -35,39 +34,17 @@ public static class IdentityEndpoints
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             
-            if (!Regex.IsMatch(dto.IdentityNumber, ApplicationUser.IdentityNumberPattern) || !IdentityNumberParser.TryGetBirthDate(dto.IdentityNumber, today, out var birthDate))
+            // The rules on RegisterDto have already run. These two depend on today's date.
+            if (!IdentityNumberParser.TryGetBirthDate(dto.IdentityNumber, today, out var birthDate))
             {
-                logger.LogWarning("Registration rejected: invalid ID number format.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid ID number",
-                    detail: "ID number must be 13 digits and start with a valid birth date (YYMMDD).");
+                logger.LogWarning("Registration rejected: invalid birth date in the ID number.");
+                return InvalidIdentityNumber(RegisterDto.IdentityNumberMessage);
             }
 
             if (!IdentityNumberParser.IsAtLeast(birthDate, today, 18))
             {
                 logger.LogWarning("Registration rejected: applicant is under {MinimumAge}.", 18);
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Age requirement not met",
-                    detail: $"You must be at least 18 years old to register.");
-            }
-
-            if (!Regex.IsMatch(dto.PhoneNumber ?? string.Empty, ApplicationUser.PhoneNumberPattern))
-            {
-                logger.LogWarning("Registration rejected: invalid phone number format.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid phone number",
-                    detail: "Phone number must be 10 digits.");
-            }
-
-            var addressErrors = AddressValidator.Validate(dto.Address);
-            
-            if (addressErrors.Count > 0)
-            {
-                logger.LogWarning("Registration rejected: missing or invalid address.");
-                return TypedResults.ValidationProblem(addressErrors);
+                return InvalidIdentityNumber("You must be at least 18 years old to register");
             }
 
             var user = new ApplicationUser
