@@ -8,7 +8,8 @@ namespace backend.Models.DTOs;
 /// </summary>
 public class RegisterDto
 {
-    private const string NamePattern = @"^[a-zA-Z\-éèêëÉÈÊË\s]+$";
+    // Letters and accents of any alphabet, with at least one letter. \u2019 is the curly apostrophe that phones insert.
+    private const string NamePattern = @"^[\s'\u2019\-]*\p{L}[\p{L}\p{M}\s'\u2019\-]*$";
 
     // The pattern zod uses in the frontend. [EmailAddress] only looks for an @, so it lets through addresses that can't be emailed.
     private const string EmailPattern = @"^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$";
@@ -30,12 +31,12 @@ public class RegisterDto
 
     [Required(ErrorMessage = "First name is required")]
     [StringLength(128, MinimumLength = 2, ErrorMessage = "First name must be 2 to 128 characters long")]
-    [RegularExpression(NamePattern, ErrorMessage = "First name can only contain letters, spaces and hyphens")]
+    [RegularExpression(NamePattern, ErrorMessage = "First name can only contain letters, spaces, hyphens and apostrophes")]
     public string FirstName { get; set; } = "";
 
     [Required(ErrorMessage = "Last name is required")]
     [StringLength(128, MinimumLength = 2, ErrorMessage = "Last name must be 2 to 128 characters long")]
-    [RegularExpression(NamePattern, ErrorMessage = "Last name can only contain letters, spaces and hyphens")]
+    [RegularExpression(NamePattern, ErrorMessage = "Last name can only contain letters, spaces, hyphens and apostrophes")]
     public string LastName { get; set; } = "";
 
     [Required(ErrorMessage = "ID number is required")]

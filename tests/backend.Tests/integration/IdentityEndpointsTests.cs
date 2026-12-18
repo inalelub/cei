@@ -43,10 +43,16 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     [InlineData("firstName", null, "FirstName")]
     [InlineData("firstName", "   ", "FirstName")]
     [InlineData("firstName", "A", "FirstName")]
-    [InlineData("firstName", "<123>", "FirstName")]
+    [InlineData("firstName", "123", "FirstName")]
+    [InlineData("firstName", "<b>", "FirstName")]
+    [InlineData("firstName", "--", "FirstName")]
+    [InlineData("firstName", "''", "FirstName")]
     [InlineData("lastName", null, "LastName")]
     [InlineData("lastName", "A", "LastName")]
-    [InlineData("lastName", "<123>", "LastName")]
+    [InlineData("lastName", "123", "LastName")]
+    [InlineData("lastName", "<b>", "LastName")]
+    [InlineData("lastName", "--", "LastName")]
+    [InlineData("lastName", "''", "LastName")]
     [InlineData("identityNumber", null, "IdentityNumber")]
     [InlineData("identityNumber", "900101", "IdentityNumber")]
     [InlineData("identityNumber", "9013015009087", "IdentityNumber")]
@@ -66,6 +72,30 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         request[field] = value;
 
         await AssertRejected(request, errorKey);
+    }
+
+    [Theory]
+    [InlineData("Zoë-Anaïs", "D'Oliveira")]
+    [InlineData("André-Loïc", "O\u2019Brien")] // the curly apostrophe that phones insert
+    [InlineData("Zoe\u0308", "Müller")] // ë as an e followed by a combining mark
+    [InlineData("Łukasz", "van der Merwe")]
+    [InlineData("Anna", "'t Hooft")]
+    public async Task Register_AcceptsNamesWithApostrophesAndAccents(string firstName, string lastName)
+    {
+        var email = UniqueEmail();
+        using var client = factory.CreateTestClient();
+        var request = RegistrationRequest(email);
+        request["firstName"] = firstName;
+        request["lastName"] = lastName;
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await userManager.FindByEmailAsync(email);
+        Assert.Equal(firstName, user?.FirstName);
+        Assert.Equal(lastName, user?.LastName);
     }
 
     [Theory]
