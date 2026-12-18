@@ -10,7 +10,7 @@
 [![Entity Framework Core](https://img.shields.io/badge/EF_Core-10.0-512BD4?logo=dotnet&logoColor=white)](https://learn.microsoft.com/ef/core/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![.NET Aspire](https://img.shields.io/badge/.NET_Aspire-17-512BD4?logo=dotnet&logoColor=white)](https://learn.microsoft.com/dotnet/aspire/)
-[![Bun](https://img.shields.io/badge/Bun-1.3-F9F1E1?logo=bun&logoColor=black)](https://bun.sh/)
+[![Bun](https://img.shields.io/badge/Bun-1.4-F9F1E1?logo=bun&logoColor=black)](https://bun.sh/)
 
 [//]: # ([![License]&#40;https://img.shields.io/badge/License-MIT-green.svg&#41;]&#40;LICENSE&#41;)
 
@@ -31,7 +31,7 @@ A voting portal built with an ASP.NET Core API backend and a Next.js frontend. U
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [Bun 1.3+](https://bun.sh/)
+- [Bun 1.4+](https://bun.sh/)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for Compose) or SQL Server locally
 
 ## Getting Started
