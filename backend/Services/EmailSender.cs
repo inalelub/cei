@@ -27,15 +27,24 @@ public class EmailSender(ILogger<EmailSender> logger, IConfiguration configurati
             Text = htmlMessage
         };
 
-        using var smtp = new SmtpClient();
-        
-        await smtp.ConnectAsync(
-            configuration["Smtp:Host"] ?? "mailpit",
-            configuration.GetValue("Smtp:Port", 1025));
-        await smtp.SendAsync(email);
-        await smtp.DisconnectAsync(true);
-        
-        logger.LogInformation("Email sent successfully.");
+        // The user waits for this, and the default timeout is two minutes.
+        await using var smtp = new SmtpClient();
+        smtp.Timeout = 10_000;
+
+        try
+        {
+            await smtp.ConnectAsync(configuration["Smtp:Host"] ?? "mailpit", configuration.GetValue("Smtp:Port", 1025));
+            await smtp.SendAsync(email);
+            await smtp.DisconnectAsync(true);
+
+            logger.LogInformation("Email sent successfully.");
+        }
+        catch (Exception exception)
+        {
+            // Not rethrown: a failed email must not fail a registration or reveal that an address is registered. People can ask for a new email.
+            // Only the type is logged, as the message can contain the address.
+            logger.LogError("Sending an email failed with {ErrorType}.", exception.GetType().Name);
+        }
     }
 
 }

@@ -203,7 +203,7 @@ public static class IdentityEndpoints
 
             await emailSender.SendEmailAsync(user.Email!, subject: "Confirm your email", htmlMessage: message);
 
-            logger.LogInformation("Confirmation email resent to user {UserId}.", user.Id);
+            logger.LogInformation("New confirmation email requested for user {UserId}.", user.Id);
             return answer;
         }
 
@@ -222,7 +222,7 @@ public static class IdentityEndpoints
             var message = EmailLinks.PasswordResetEmail(frontend.Value.BaseUrl, user.Email!, token);
 
             await emailSender.SendEmailAsync(user.Email!, subject: "Reset your password", htmlMessage: message);
-            logger.LogInformation("Password reset email sent to user {UserId}.", user.Id);
+            logger.LogInformation("Password reset email requested for user {UserId}.", user.Id);
 
             return answer;
         }

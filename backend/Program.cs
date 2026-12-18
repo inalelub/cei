@@ -16,6 +16,7 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(builder.Configuration["ConnectionStrings:DefaultConnection"])); 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddDefaultTokenProviders();
 builder.Services.AddTransient<IEmailSender, EmailSender>();
+builder.Services.AddProblemDetails();
 builder.Services.AddFrontendSettings(builder.Configuration);
 builder.Services.AddElectionSettings(builder.Configuration);
 
@@ -47,7 +48,12 @@ var app = builder.Build();
 // First, so the rate limiter and logs see the browser's address instead of the frontend server's.
 app.UseForwardedHeaders();
 
-// Dev only: bring the database schema up to date with the latest EF Core migrations on startup.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    // In development, a request that can't be read (such as malformed JSON) arrives here as an exception too, and is still the caller's mistake.
+    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest ? badRequest.StatusCode : StatusCodes.Status500InternalServerError
+});
+
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();

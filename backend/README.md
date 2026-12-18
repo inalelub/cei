@@ -161,6 +161,8 @@ The confirmation and password reset emails contain a link to a page on the websi
 
 The links expire after 15 minutes.
 
+If an email can't be sent, the failure is logged (without the address) and the endpoint answers as usual, so an outage neither fails a registration nor reveals which emails are registered. Failed emails are not retried; people can ask for a new one.
+
 ## CORS
 
 When the frontend and API run on different origins, configure `Cors__AllowedOrigins__0` to allow the frontend origin with credentials. For local development this is `http://localhost:3000`. The Docker Compose and Aspire configurations set this automatically.
