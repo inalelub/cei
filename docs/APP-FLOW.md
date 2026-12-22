@@ -43,7 +43,7 @@ sequenceDiagram
 
     U->>W: Opens /register and submits the form
     W->>A: POST /api/auth/register
-    A->>A: Checks ID number, age 18+, phone number, address, username, password
+    A->>A: Checks names, email, ID number, age 18+, phone number, address, username, password
     alt Email is new
         A->>M: Sends "Confirm your email" with a link to /confirm-email
     else Email already has an account
