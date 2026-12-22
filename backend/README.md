@@ -32,9 +32,11 @@ Registration, login, email confirmation, and password recovery are public. Logou
 | POST | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in the body. Failures include Identity error `codes` (for example `InvalidToken`) |
 | GET | `/api/auth/me` | Get the authenticated user's profile |
 
+Invalid input is answered with `400`. The rules are validation attributes on the request DTOs in `Models/DTOs`, and the errors are listed per field under `errors` (for example `FirstName` or `Address.Street`). Username and password mistakes that only Identity can detect (a taken username, a weak password) come back from `register` as a list of Identity errors with a `code` and `description`. Passwords need at least 8 characters, with an uppercase letter, a lowercase letter, a number and a special character.
+
 These endpoints never reveal whether an email is registered:
 
-- `register` answers `200` with "Check your email to finish registering" for a new and an already-registered email. A new email gets the confirmation link; for a registered one, nothing is created and the owner gets a "You already have an account" email with links to sign in or reset their password. Mistakes in the other fields (ID number, address, username, password) are still reported in both cases. The username may be the email being registered (it is by default), but not any other email address, since a "username taken" error would reveal that address.
+- `register` answers `200` with "Check your email to finish registering" for a new and an already-registered email. A new email gets the confirmation link; for a registered one, nothing is created and the owner gets a "You already have an account" email with links to sign in or reset their password. Mistakes in the other fields (names, ID number, address, username, password) are still reported in both cases. The username may be the email being registered (it is by default), but not any other email address, since a "username taken" error would reveal that address.
 - `resend-confirmation` and `forgot-password` answer `200` with the same message whether or not the email is registered, and send an email only when it is.
 - `confirm-email` and `reset-password` answer an unknown email exactly like a bad or expired token (`400`; `reset-password` includes the `InvalidToken` code).
 

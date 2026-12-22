@@ -1,4 +1,5 @@
 using backend.Data;
+using backend.Models.DTOs;
 using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
@@ -16,6 +17,9 @@ public static class IdentityEndpointHelpers
     public const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
     public const string InvalidUserNameCode = nameof(IdentityErrorDescriber.InvalidUserName);
     public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
+
+    /// <summary>The answer to an ID number that is well formed but can't be used, in the same shape as the rules on <see cref="RegisterDto"/>.</summary>
+    public static IResult InvalidIdentityNumber(string message) => TypedResults.ValidationProblem( new Dictionary<string, string[]> { [nameof(RegisterDto.IdentityNumber)] = [message] });
 
     /// <summary>
     /// Runs Identity's user and password rules without saving, leaving out the rules that would reveal a registered email.
