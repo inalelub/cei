@@ -68,15 +68,18 @@ function addressLine(label: string) {
         .max(128, { error: `${label} must be 128 characters or fewer.` })
 }
 
+/** Letters and accents of any alphabet, with at least one letter. \u2019 is the curly apostrophe that phones insert. */
+const NAME_PATTERN = /^[\s'\u2019\-]*\p{L}[\p{L}\p{M}\s'\u2019\-]*$/u
+
 export const RegisterFormScheme = z
     .object({
         username: z.string().trim()
             .refine((username) => username === '' || username.length >= 3, { error: 'Username must be at least 3 characters long.' }),
         email: z.email({ error: 'Please enter a valid email address.' }).trim(),
         firstname: z.string().trim().min(2, { error: 'First name must be at least 2 characters long.' })
-            .regex(/^[a-zA-Z\-éèêëÉÈÊË\s]+$/, { error: 'First name can only contain letters, spaces and hyphens.' }),
+            .regex(NAME_PATTERN, { error: 'First name can only contain letters, spaces, hyphens and apostrophes.' }),
         lastname: z.string().trim().min(2, { error: 'Last name must be at least 2 characters long.' })
-            .regex(/^[a-zA-Z\-éèêëÉÈÊË\s]+$/, { error: 'Last name can only contain letters, spaces and hyphens.' }),
+            .regex(NAME_PATTERN, { error: 'Last name can only contain letters, spaces, hyphens and apostrophes.' }),
         identitynumber: z.string().trim()
             .regex(/^\d{13}$/, { error: 'ID number must be exactly 13 digits.' })
             .refine((id) => !/^\d{13}$/.test(id) || getBirthDateFromIdNumber(id) !== null, {
