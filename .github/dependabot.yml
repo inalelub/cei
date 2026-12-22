@@ -17,6 +17,17 @@ updates:
       # 3.x breaks the build: it needs Microsoft.AspNetCore.OpenApi 11, so .NET 11.
       - dependency-name: Microsoft.OpenApi
         update-types: ["version-update:semver-major"]
+      # The projects target .NET 10. Move these to 11 together, as one .NET 11 upgrade.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Security.Cryptography.Pkcs"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: bun
     directory: /frontend
@@ -26,6 +37,13 @@ updates:
       bun:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # 7.x fails lint: typescript-eslint doesn't support TS 7 yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # 10.x fails lint: eslint-config-next's React plugin crashes on it.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories:
@@ -33,6 +51,10 @@ updates:
       - /frontend
     schedule:
       interval: weekly
+    ignore:
+      # The backend targets .NET 10; an 11 runtime image can't run it.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /
