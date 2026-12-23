@@ -7,6 +7,8 @@ namespace backend.Data;
 
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options) 
 {
+    public const string IdentityNumberIndex = "IX_Users_IdentityNumber_Confirmed";
+
     public DbSet<Vote> Votes { get; set; }
     public DbSet<Party> Parties { get; set; }
     public DbSet<Address> Addresses { get; set; }
@@ -34,6 +36,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             b.Property(u => u.NormalizedEmail).HasMaxLength(128);
             b.Property(u => u.PhoneNumber).HasMaxLength(10).IsRequired();
             b.Property(u => u.IdentityNumber).HasMaxLength(13).IsRequired();
+            // One confirmed account per ID number, so one vote per person. Unconfirmed accounts can't sign in or vote, and may share an ID number until one of them is confirmed: otherwise anyone could block a person by registering their ID number first (see ConfirmEmail).
+            b.HasIndex(u => u.IdentityNumber).IsUnique().HasFilter("[EmailConfirmed] = 1").HasDatabaseName(IdentityNumberIndex);
             b.Property(u => u.FirstName).HasMaxLength(128).IsRequired();
             b.Property(u => u.LastName).HasMaxLength(128).IsRequired();
         });

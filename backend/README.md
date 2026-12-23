@@ -26,7 +26,7 @@ Registration, login, email confirmation, and password recovery are public. Logou
 | POST | `/api/auth/register` | Register a new user (requires `Email`, `Password`, `FirstName`, `LastName`, `IdentityNumber`, `PhoneNumber` (10 digits), `Address` (`Street`, `Suburb`, `City`, `Province` as `EC`/`FS`/`GP`/`KZN`/`LP`/`MP`/`NW`/`NC`/`WC`, `PostalCode` of 4 digits); optional `UserName`, which becomes the email when missing or blank) |
 | POST | `/api/auth/login` | Authenticate (requires `UserName`, `Password`; email must be confirmed) |
 | POST | `/api/auth/logout` | Sign out (requires auth) |
-| GET | `/api/auth/confirm-email` | Confirm email via `?email={email}&token={token}` |
+| GET | `/api/auth/confirm-email` | Confirm email via `?email={email}&token={token}`. Returns `409` with code `IdentityNumberTaken` if a confirmed account already has the ID number (see below) |
 | POST | `/api/auth/resend-confirmation` | Resend the confirmation email |
 | POST | `/api/auth/forgot-password` | Send a password reset link |
 | POST | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in the body. Failures include Identity error `codes` (for example `InvalidToken`) |
@@ -39,6 +39,8 @@ These endpoints never reveal whether an email is registered:
 - `register` answers `200` with "Check your email to finish registering" for a new and an already-registered email. A new email gets the confirmation link; for a registered one, nothing is created and the owner gets a "You already have an account" email with links to sign in or reset their password. Mistakes in the other fields (names, ID number, address, username, password) are still reported in both cases. The username may be the email being registered (it is by default), but not any other email address, since a "username taken" error would reveal that address.
 - `resend-confirmation` and `forgot-password` answer `200` with the same message whether or not the email is registered, and send an email only when it is.
 - `confirm-email` and `reset-password` answer an unknown email exactly like a bad or expired token (`400`; `reset-password` includes the `InvalidToken` code).
+
+Each ID number can have only one confirmed account, so one vote per person. Registration doesn't check the ID number, so its answer and its email never reveal whether one is taken. The check happens when the confirmation link is used, which only the owner of the inbox can do: if a confirmed account already has the ID number, `confirm-email` answers `409` with the code `IdentityNumberTaken` and deletes the new account. Several unconfirmed accounts may share an ID number until one of them is confirmed, so registering someone else's ID number first doesn't block them. A unique index on confirmed accounts enforces this, including when two accounts are confirmed at the same moment.
 
 ### Voting (`/api/voting`)
 

@@ -722,7 +722,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
             EmailConfirmed = emailConfirmed,
             FirstName = "Test",
             LastName = "Voter",
-            IdentityNumber = Random.Shared.NextInt64(0, 10_000_000_000_000).ToString("D13"),
+            IdentityNumber = TestIdentityNumbers.Next(),
             PhoneNumber = "0123456789"
         };
 
@@ -775,7 +775,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         ["userName"] = email,
         ["firstName"] = "Test",
         ["lastName"] = "Voter",
-        ["identityNumber"] = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
+        ["identityNumber"] = TestIdentityNumbers.Next(),
         ["phoneNumber"] = "0123456789",
         ["password"] = InitialPassword,
         ["address"] = ValidAddress()

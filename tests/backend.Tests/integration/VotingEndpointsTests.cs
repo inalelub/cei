@@ -327,7 +327,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
             EmailConfirmed = true,
             FirstName = "Test",
             LastName = "Voter",
-            IdentityNumber = Random.Shared.NextInt64(0, 10_000_000_000_000).ToString("D13"),
+            IdentityNumber = TestIdentityNumbers.Next(),
             PhoneNumber = "0123456789"
         };
 

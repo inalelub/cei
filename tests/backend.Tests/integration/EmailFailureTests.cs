@@ -65,7 +65,7 @@ public sealed class EmailFailureTests(AuthApiFactory factory) : IClassFixture<Au
         email,
         firstName = "Test",
         lastName = "Voter",
-        identityNumber = "900101" + Random.Shared.Next(0, 10_000).ToString("D4") + "087",
+        identityNumber = TestIdentityNumbers.Next(),
         phoneNumber = "0123456789",
         password = "CorrectHorse1!",
         address = new { street = "1 Church Street", suburb = "Arcadia", city = "Pretoria", province = "GP", postalCode = "0083" }

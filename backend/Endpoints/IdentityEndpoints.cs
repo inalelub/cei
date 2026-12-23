@@ -141,7 +141,7 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Logged out successfully." });
         }
 
-        static async Task<IResult> ConfirmEmail(UserManager<ApplicationUser> userManager, [FromQuery] string email, [FromQuery] string token, ILogger<ApplicationUser> logger)
+        static async Task<IResult> ConfirmEmail(UserManager<ApplicationUser> userManager, ApplicationDbContext db, [FromQuery] string email, [FromQuery] string token, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.FindByEmailAsync(email);
 
@@ -151,8 +151,20 @@ public static class IdentityEndpoints
                 return EmailConfirmationFailed();
             }
 
-            var result = await userManager.ConfirmEmailAsync(user, token);
-            
+            IdentityResult result;
+
+            // Registration doesn't check the ID number, so it can't reveal which ID numbers are taken; the unique index on confirmed accounts checks it here, after the token, so only the owner of the inbox finds out. Two confirmations at the same moment are caught the same way.
+            try
+            {
+                result = await userManager.ConfirmEmailAsync(user, token);
+            }
+            catch (DbUpdateException exception) when (IsIdentityNumberTaken(exception))
+            {
+                await DeleteAccount(db, user.Id);
+                logger.LogWarning("Email confirmation refused for user {UserId}: a confirmed account already has the ID number. The account was deleted.", user.Id);
+                return IdentityNumberTaken();
+            }
+
             if (!result.Succeeded)
             {
                 logger.LogWarning("Email confirmation failed for user {UserId}. Errors: {Errors}", user.Id, string.Join(", ", result.Errors.Select(error => error.Code)));

@@ -27,16 +27,22 @@ public sealed class SqlServerApiFactory : WebApplicationFactory<Program>
         return container;
     });
 
-    private readonly string _databaseName = $"VotingTests_{Guid.NewGuid():N}";
+    public CapturingEmailSender EmailSender => Services.GetRequiredService<CapturingEmailSender>();
 
     // Keep auth redirects visible so tests can assert unauthenticated responses.
     public HttpClient CreateTestClient() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
+    /// <summary>The connection string for a database of its own on the shared container. SQL Server creates it when it's first migrated.</summary>
+    public static async Task<string> NewDatabaseConnectionString()
+    {
+        var container = await Container.Value;
+        return new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = $"Tests_{Guid.NewGuid():N}" }.ConnectionString;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // ConfigureWebHost is synchronous; blocking here once per factory is fine in tests.
-        var container = Container.Value.GetAwaiter().GetResult();
-        var connectionString = new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = _databaseName }.ConnectionString;
+        var connectionString = NewDatabaseConnectionString().GetAwaiter().GetResult();
 
         builder.ConfigureServices(services =>
         {
@@ -47,7 +53,8 @@ public sealed class SqlServerApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connectionString));
 
             services.RemoveAll<IEmailSender>();
-            services.AddSingleton<IEmailSender, CapturingEmailSender>();
+            services.AddSingleton<CapturingEmailSender>();
+            services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<CapturingEmailSender>());
 
             services.DisableRateLimits();
         });

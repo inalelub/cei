@@ -202,7 +202,7 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
             EmailConfirmed = true,
             FirstName = "Test",
             LastName = "Voter",
-            IdentityNumber = Random.Shared.NextInt64(0, 10_000_000_000_000).ToString("D13"),
+            IdentityNumber = TestIdentityNumbers.Next(),
             PhoneNumber = "0123456789"
         }, Password);
         Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(error => error.Description)));
