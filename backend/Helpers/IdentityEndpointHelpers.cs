@@ -3,6 +3,8 @@ using backend.Models.DTOs;
 using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Helpers;
 
@@ -17,6 +19,7 @@ public static class IdentityEndpointHelpers
     public const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
     public const string InvalidUserNameCode = nameof(IdentityErrorDescriber.InvalidUserName);
     public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
+    public const string IdentityNumberTakenCode = "IdentityNumberTaken";
 
     /// <summary>The answer to an ID number that is well formed but can't be used, in the same shape as the rules on <see cref="RegisterDto"/>.</summary>
     public static IResult InvalidIdentityNumber(string message) => TypedResults.ValidationProblem( new Dictionary<string, string[]> { [nameof(RegisterDto.IdentityNumber)] = [message] });
@@ -81,6 +84,32 @@ public static class IdentityEndpointHelpers
         statusCode: StatusCodes.Status400BadRequest,
         title: "Email confirmation failed",
         detail: "The confirmation link is invalid or has expired.");
+
+    /// <summary>
+    /// The answer to a valid confirmation link for an ID number that a confirmed account already has. Only the owner of the inbox
+    /// gets this far, so it can say why: a real person whose ID number was taken needs to know.
+    /// </summary>
+    public static IResult IdentityNumberTaken() => TypedResults.Problem(
+        statusCode: StatusCodes.Status409Conflict,
+        title: "Email confirmation failed",
+        detail: "This ID number is already registered to another account.",
+        extensions: new Dictionary<string, object?> { ["codes"] = new[] { IdentityNumberTakenCode } });
+
+    /// <summary>Whether a save failed because a confirmed account already has the ID number (SQL Server error 2601: duplicate key in a unique index).</summary>
+    public static bool IsIdentityNumberTaken(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 } sqlException && sqlException.Message.Contains(ApplicationDbContext.IdentityNumberIndex);
+
+    /// <summary>Deletes an account with its address, which doesn't cascade. Votes stay, as they aren't linked to users.</summary>
+    public static async Task DeleteAccount(ApplicationDbContext db, string userId)
+    {
+        // The account may still be tracked from a failed save, which would otherwise be retried.
+        db.ChangeTracker.Clear();
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Addresses.Where(address => address.ApplicationUserId == userId).ExecuteDeleteAsync();
+        await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync();
+        await transaction.CommitAsync();
+    }
 
     /// <summary>The answer to a password reset with a bad or expired token, or an unknown email.</summary>
     public static IResult InvalidResetLink() => TypedResults.Problem(

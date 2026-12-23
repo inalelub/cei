@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
     if (!email || !token) redirect('/email-confirmation-failed')
 
-    let outcome: 'confirmed' | 'invalid' | 'unavailable'
+    let outcome: 'confirmed' | 'invalid' | 'identity-number-taken' | 'unavailable'
 
     try {
         const query = new URLSearchParams({ email, token })
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
 
         if (response.ok) outcome = 'confirmed'
         else if (response.status === 400) outcome = 'invalid' // a bad or expired link, or an unknown email
+        else if (response.status === 409) outcome = 'identity-number-taken' // another account has this ID number; the API deleted this one
         else outcome = 'unavailable' // e.g. 429 (too many requests) or a server error
     } catch {
         outcome = 'unavailable'
@@ -30,5 +31,6 @@ export async function GET(request: Request) {
     if (outcome === 'confirmed') redirect('/email-confirmed')
     // Keep the email (not the token) so the failure page can prefill "send me a new link".
     if (outcome === 'invalid') redirect(`/email-confirmation-failed?${new URLSearchParams({ email })}`)
+    if (outcome === 'identity-number-taken') redirect('/email-confirmation-failed?reason=identity-number-taken')
     redirect('/email-confirmation-failed?reason=unavailable')
 }
