@@ -1,5 +1,6 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -17,6 +18,7 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    private const string HealthPortSetting = "HealthChecks:Port";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -106,20 +108,29 @@ public static class Extensions
         return builder;
     }
 
+    /// <summary>
+    /// Maps /health (every check must pass, so the app is ready for traffic) and /alive (only checks tagged "live",
+    /// so the process is responsive). Both answer only "Healthy", "Degraded" or "Unhealthy", never which check failed.
+    /// </summary>
+    /// <remarks>
+    /// With <c>HealthChecks:Port</c> set, they answer only requests that arrive on that port, which is meant to stay
+    /// unpublished so the container and the hosting platform can probe it but the public cannot. Otherwise they are
+    /// mapped on every port in Development and not at all elsewhere. See https://aka.ms/aspire/healthchecks.
+    /// </remarks>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        // Adding health checks endpoints to applications in non-development environments has security implications.
-        // See https://aka.ms/aspire/healthchecks for details before enabling these endpoints in non-development environments.
-        if (app.Environment.IsDevelopment())
-        {
-            // All health checks must pass for app to be considered ready to accept traffic after starting
-            app.MapHealthChecks(HealthEndpointPath);
+        var aliveOptions = new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") };
 
-            // Only health checks tagged with the "live" tag must pass for app to be considered alive
-            app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
-            {
-                Predicate = r => r.Tags.Contains("live")
-            });
+        if (app.Configuration.GetValue<int?>(HealthPortSetting) is { } port)
+        {
+            // Matches the port the connection arrived on, not the Host header, which the caller chooses.
+            app.UseHealthChecks(HealthEndpointPath, port);
+            app.UseHealthChecks(AlivenessEndpointPath, port, aliveOptions);
+        }
+        else if (app.Environment.IsDevelopment())
+        {
+            app.MapHealthChecks(HealthEndpointPath);
+            app.MapHealthChecks(AlivenessEndpointPath, aliveOptions);
         }
 
         return app;

@@ -123,6 +123,17 @@ Browsers never call the API; the frontend server does. So the frontend sends the
 
 Docker Compose gives the frontend the fixed address `172.30.0.10` and trusts it. When browsers reach the frontend directly (`TRUSTED_PROXY_COUNT=0`), they can send their own `X-Forwarded-For` and the frontend cannot tell it apart from the real one, so a public deployment should sit behind at least one reverse proxy, with the count set to match.
 
+## Health checks
+
+The API has two health endpoints. Both return only `Healthy` or `Unhealthy`, never which check failed:
+
+- `/health` returns `200` when the API can reach the database, and `503` when it cannot.
+- `/alive` returns `200` while the process responds, even when the database is down. Use it as a liveness probe so the platform doesn't restart the API during a database outage.
+
+Set `HealthChecks__Port` to serve them only on that port, and don't publish it, so the hosting platform can probe it but the public cannot. The API must also listen on that port, for example `ASPNETCORE_HTTP_PORTS=8080;8081`. Without the setting, the endpoints are served on every port in Development (`dotnet run` and Aspire) and not at all elsewhere.
+
+Docker Compose uses port `8081` and waits for each service to be healthy before starting the services that depend on it.
+
 ## Project Structure
 
 ```
