@@ -59,7 +59,7 @@ export async function login(prevState: LoginFormState, formData: FormData): Prom
     if (!response.ok) {
         if (response.status === 401) {
             return { 
-                error: 'Invalid username or password.', 
+                error: 'Invalid username or password. After several failed attempts, you will need to wait a few minutes before trying again.',
                 username 
             }
         }

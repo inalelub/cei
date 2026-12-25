@@ -33,6 +33,8 @@ builder.Services.Configure<IdentityOptions>(options =>
    options.User.RequireUniqueEmail = true; 
    options.SignIn.RequireConfirmedEmail = true;
    options.Password.RequiredLength = 8;
+   options.Lockout.MaxFailedAccessAttempts = 5;
+   options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
 });
 
 builder.Services.ConfigureApplicationCookie(options =>

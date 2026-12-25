@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using backend.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +13,8 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
 {
     private const string InitialPassword = "CorrectHorse1!";
     private const string NewPassword = "EvenBetter2!";
+    private const string WrongPassword = "WrongPassword1!";
+    private const int MaxFailedAttempts = 5;
 
     [Fact]
     public async Task Register_CreatesUserAndSendsConfirmationEmail()
@@ -412,6 +415,110 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Login_AnswersAWrongPasswordForAnUnconfirmedUserLikeAnUnknownUser()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: false);
+        using var client = factory.CreateTestClient();
+
+        var unconfirmed = await PostLogin(client, email, WrongPassword);
+        var unknown = await PostLogin(client, UniqueEmail(), WrongPassword);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, unconfirmed.StatusCode);
+        await AssertSameAnswer(unknown, unconfirmed);
+    }
+
+    [Fact]
+    public async Task Login_LocksTheAccountAfterRepeatedWrongPasswordsFromAnyAddress()
+    {
+        // Rate limits stay off; the derived host only adds the test header that sets each request's peer address.
+        await using var app = factory.WithRateLimits(votes: int.MaxValue, auth: int.MaxValue);
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: true, services: app.Services);
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        for (var attempt = 1; attempt <= MaxFailedAttempts; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new { userName = email, password = WrongPassword }) };
+            request.Headers.Add(PeerAddressFromTestHeader.HeaderName, $"203.0.113.{attempt}");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
+        }
+
+        var locked = await PostLogin(client, email, InitialPassword);
+        var wrongPassword = await PostLogin(client, UniqueEmail(), WrongPassword);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
+        await AssertSameAnswer(wrongPassword, locked);
+    }
+
+    [Fact]
+    public async Task Login_LocksAnUnconfirmedAccountAfterRepeatedWrongPasswords()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: false);
+        using var client = factory.CreateTestClient();
+
+        await FailLogins(client, email, MaxFailedAttempts);
+        var response = await PostLogin(client, email, InitialPassword);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_UnlocksTheAccountWhenTheLockEnds()
+    {
+        var email = UniqueEmail();
+        var user = await CreateUser(email, emailConfirmed: true);
+        using var client = factory.CreateTestClient();
+        await FailLogins(client, email, MaxFailedAttempts);
+
+        // Identity reads the system clock, so move the end of the lock into the past instead of waiting for it.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var stored = (await userManager.FindByIdAsync(user.Id))!;
+            Assert.True(await userManager.IsLockedOutAsync(stored));
+            await userManager.SetLockoutEndDateAsync(stored, DateTimeOffset.UtcNow.AddSeconds(-1));
+        }
+
+        var response = await PostLogin(client, email, InitialPassword);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_UnlocksTheAccountAfterAPasswordReset()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: true);
+        using var client = factory.CreateTestClient();
+        await FailLogins(client, email, MaxFailedAttempts);
+
+        await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
+        var query = ReadEmailLinkQuery(Assert.Single(factory.EmailSender.Messages, message => message.To == email));
+        var resetResponse = await PostResetPassword(client, query["email"], query["token"]);
+        var loginResponse = await PostLogin(client, email, NewPassword);
+
+        Assert.Equal(HttpStatusCode.OK, resetResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ASuccessfulSignInClearsTheFailedAttempts()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email, emailConfirmed: true);
+        using var client = factory.CreateTestClient();
+
+        await FailLogins(client, email, MaxFailedAttempts - 1);
+        Assert.Equal(HttpStatusCode.OK, (await PostLogin(client, email, InitialPassword)).StatusCode);
+        await FailLogins(client, email, MaxFailedAttempts - 1);
+        var response = await PostLogin(client, email, InitialPassword);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Logout_ClearsAuthenticatedSession()
     {
         var email = UniqueEmail();
@@ -711,9 +818,10 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         string email,
         bool emailConfirmed = true,
         string password = InitialPassword,
-        string? userName = null)
+        string? userName = null,
+        IServiceProvider? services = null)
     {
-        using var scope = factory.Services.CreateScope();
+        using var scope = (services ?? factory.Services).CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = new ApplicationUser
         {
@@ -739,6 +847,16 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
             password = InitialPassword
         });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> PostLogin(HttpClient client, string userName, string password) => client.PostAsJsonAsync("/api/auth/login", new { userName, password });
+
+    private static async Task FailLogins(HttpClient client, string userName, int count)
+    {
+        for (var attempt = 0; attempt < count; attempt++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PostLogin(client, userName, WrongPassword)).StatusCode);
+        }
     }
 
     private async Task AssertAddressRejected(Dictionary<string, string?>? address, string errorKey)
@@ -805,7 +923,10 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
 
     private static async Task<string> ReadBodyWithoutTraceId(HttpResponseMessage response)
     {
-        var body = System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync());
+        var text = await response.Content.ReadAsStringAsync();
+        if (text.Length == 0) return text; // A bare 401 has no body.
+
+        var body = System.Text.Json.Nodes.JsonNode.Parse(text);
         if (body is System.Text.Json.Nodes.JsonObject problem) problem.Remove("traceId");
         return body?.ToJsonString() ?? string.Empty;
     }
