@@ -21,6 +21,24 @@ public static class IdentityEndpointHelpers
     public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
     public const string IdentityNumberTakenCode = "IdentityNumberTaken";
 
+    /// <summary>
+    /// Checks a password the way <see cref="SignInManager{TUser}.PasswordSignInAsync(string, string, bool, bool)"/> does with lockout on,
+    /// for accounts it refuses before checking: a locked account fails, a wrong password counts towards the lock, and a right one clears the count.
+    /// </summary>
+    public static async Task<bool> CheckPasswordWithLockout(UserManager<ApplicationUser> userManager, ApplicationUser user, string password)
+    {
+        if (await userManager.IsLockedOutAsync(user)) return false;
+
+        if (!await userManager.CheckPasswordAsync(user, password))
+        {
+            await userManager.AccessFailedAsync(user);
+            return false;
+        }
+
+        await userManager.ResetAccessFailedCountAsync(user);
+        return true;
+    }
+
     /// <summary>The answer to an ID number that is well formed but can't be used, in the same shape as the rules on <see cref="RegisterDto"/>.</summary>
     public static IResult InvalidIdentityNumber(string message) => TypedResults.ValidationProblem( new Dictionary<string, string[]> { [nameof(RegisterDto.IdentityNumber)] = [message] });
 
@@ -31,9 +49,7 @@ public static class IdentityEndpointHelpers
     {
         var errors = new List<IdentityError>();
 
-        // The username defaults to the email, and people may type their email as their username. Whether an email-shaped
-        // username is taken must never be reported, as it would reveal a registered email: when it is the email being
-        // registered, the existing account check deals with it, and any other email address is refused outright.
+        // The username defaults to the email, and people may type their email as their username. Whether an email-shaped username is taken must never be reported, as it would reveal a registered email: when it is the email being registered, the existing account check deals with it, and any other email address is refused outright.
         var userNameIsAnEmail = user.UserName!.Contains('@');
         var userNameIsTheEmail = string.Equals(user.UserName, user.Email, StringComparison.OrdinalIgnoreCase);
 

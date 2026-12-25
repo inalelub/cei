@@ -104,12 +104,15 @@ public static class IdentityEndpoints
 
         static async Task<IResult> Login(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, [FromBody] LoginDto dto, ILogger<ApplicationUser> logger)
         {
-            var result = await signInManager.PasswordSignInAsync(dto.UserName, dto.Password, false, false);
+            var result = await signInManager.PasswordSignInAsync(dto.UserName, dto.Password, isPersistent: false, lockoutOnFailure: true);
 
+            // Identity refuses an unconfirmed account before it looks at the lock or the password, so both are checked here. Otherwise, any password would reveal that the account exists, and guesses at it would never lock it.
             if (result.IsNotAllowed)
             {
-                var user = await userManager.FindByNameAsync(dto.UserName);
-                if (user is { EmailConfirmed: false })
+                // Only returned for an account that exists, and email confirmation is the only sign-in requirement.
+                var user = (await userManager.FindByNameAsync(dto.UserName))!;
+
+                if (await CheckPasswordWithLockout(userManager, user, dto.Password))
                 {
                     logger.LogWarning("Sign-in denied for user {UserId}: email address is not confirmed.", user.Id);
                     return TypedResults.Problem(
@@ -118,10 +121,15 @@ public static class IdentityEndpoints
                         detail: "Confirm your email address before signing in.");
                 }
 
-                logger.LogWarning("Sign-in denied: account is not allowed to sign in.");
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status403Forbidden,
-                    title: "Sign-in not allowed");
+                logger.LogWarning("Sign-in failed for unconfirmed user {UserId}: wrong password or locked out.", user.Id);
+                return TypedResults.Unauthorized();
+            }
+
+            // A locked account gets the same answer as a wrong password, so the lock doesn't reveal that the account exists.
+            if (result.IsLockedOut)
+            {
+                logger.LogWarning("Sign-in refused: the account is locked after repeated failed attempts.");
+                return TypedResults.Unauthorized();
             }
 
             if (!result.Succeeded)
@@ -242,6 +250,10 @@ public static class IdentityEndpoints
                     // Lets the website tell a bad link ("InvalidToken") from a password that breaks the rules ("Password…").
                     extensions: new Dictionary<string, object?> { ["codes"] = result.Errors.Select(error => error.Code).ToArray() });
             }
+
+            // The owner has proved they hold the inbox, so they shouldn't have to wait out a lock someone else may have caused.
+            await userManager.SetLockoutEndDateAsync(user, null);
+            await userManager.ResetAccessFailedCountAsync(user);
 
             logger.LogInformation("Password for user {UserId} reset successfully.", user.Id);
 

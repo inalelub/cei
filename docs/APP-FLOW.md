@@ -80,14 +80,17 @@ flowchart TD
     S -->|"200: password correct"| C["The website saves the login cookie in the browser"]
     C --> LS["/log-success"]
     LS -->|"View parties"| P["/parties"]
-    S -->|"401"| E1["'Invalid username or password' on /login"]
-    S -->|"403: email not confirmed"| E2["'Confirm your email address before signing in' on /login"]
+    S -->|"401: wrong password, or account locked"| E1["'Invalid username or password' on /login"]
+    S -->|"403: email not confirmed, password correct"| E2["'Confirm your email address before signing in' on /login"]
     E2 -->|"Send me a new confirmation link"| RC["/resend-confirmation"]
     S -->|"429"| E4["'Too many attempts' on /login"]
     S -->|"anything else"| E3["'Login failed. Please try again' on /login"]
     L -->|"Forgot your password?"| FP["/forgot-password"]
     L -->|"Register to vote"| R["/register"]
 ```
+
+- After **5** wrong passwords in a row, the account is locked for **5 minutes**, whichever addresses the attempts come from. It unlocks by itself, or straight away when the owner resets their password.
+- A locked account gets the same `401` as a wrong password, and an unconfirmed account gets the `403` only when the password is right, so the answer never reveals that an account exists.
 
 The API answers a login with a **cookie**. The website's server stores it in the browser and sends it back to the API on every later request that needs a signed-in user (the ballot, voting, the profile). When signed in, the site header shows an account menu with **My profile**, the ballot and **Sign out**. Sign out deletes the cookie and goes to `/`.
 
