@@ -412,6 +412,7 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("EmailNotConfirmed", await ReadErrorCodes(response));
     }
 
     [Fact]

@@ -20,6 +20,7 @@ public static class IdentityEndpointHelpers
     public const string InvalidUserNameCode = nameof(IdentityErrorDescriber.InvalidUserName);
     public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
     public const string IdentityNumberTakenCode = "IdentityNumberTaken";
+    public const string EmailNotConfirmedCode = "EmailNotConfirmed";
 
     /// <summary>
     /// Checks a password the way <see cref="SignInManager{TUser}.PasswordSignInAsync(string, string, bool, bool)"/> does with lockout on,
