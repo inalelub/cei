@@ -71,9 +71,9 @@ export async function login(prevState: LoginFormState, formData: FormData): Prom
             }
         }
 
-        const problem = await readJson<ProblemDetails>(response)
+        const problem = await readJson<ProblemDetails & { codes?: string[] }>(response)
 
-        if (response.status === 403 && problem?.title === 'Email confirmation required') {
+        if (response.status === 403 && problem?.codes?.includes('EmailNotConfirmed')) {
             return {
                 error: 'Confirm your email address before signing in.',
                 emailNotConfirmed: true,

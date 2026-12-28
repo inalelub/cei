@@ -118,7 +118,8 @@ public static class IdentityEndpoints
                     return TypedResults.Problem(
                         statusCode: StatusCodes.Status403Forbidden,
                         title: "Email confirmation required",
-                        detail: "Confirm your email address before signing in.");
+                        detail: "Confirm your email address before signing in.",
+                        extensions: new Dictionary<string, object?> { ["codes"] = new[] { EmailNotConfirmedCode } });
                 }
 
                 logger.LogWarning("Sign-in failed for unconfirmed user {UserId}: wrong password or locked out.", user.Id);
