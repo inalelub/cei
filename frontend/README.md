@@ -115,6 +115,7 @@ frontend/
 │   ├── definitions.ts     # Type definitions and form schemas
 │   └── utils.ts           # General utilities
 ├── public/                # Static assets
+│   └── party-logos/       # Party logos; the API's seeded LogoUrl values point here
 ├── package.json
 ├── Dockerfile
 └── README.md
