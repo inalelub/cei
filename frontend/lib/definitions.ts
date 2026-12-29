@@ -71,15 +71,28 @@ function addressLine(label: string) {
 /** Letters and accents of any alphabet, with at least one letter. \u2019 is the curly apostrophe that phones insert. */
 const NAME_PATTERN = /^[\s'\u2019\-]*\p{L}[\p{L}\p{M}\s'\u2019\-]*$/u
 
+/** The details a voter gives at registration and can correct later on their profile. */
+const personalDetailFields = {
+    firstname: z.string().trim().min(2, { error: 'First name must be at least 2 characters long.' })
+        .regex(NAME_PATTERN, { error: 'First name can only contain letters, spaces, hyphens and apostrophes.' }),
+    lastname: z.string().trim().min(2, { error: 'Last name must be at least 2 characters long.' })
+        .regex(NAME_PATTERN, { error: 'Last name can only contain letters, spaces, hyphens and apostrophes.' }),
+    phonenumber: z.string().trim()
+        .regex(/^\d{10}$/, { error: 'Phone number must be 10 digits.' }),
+    street: addressLine('Street address'),
+    suburb: addressLine('Suburb'),
+    city: addressLine('City'),
+    province: z.enum(Object.keys(PROVINCES) as [ProvinceCode, ...ProvinceCode[]], { error: 'Select your province.' }),
+    postalcode: z.string().trim()
+        .regex(/^\d{4}$/, { error: 'Postal code must be 4 digits.' }),
+}
+
 export const RegisterFormScheme = z
     .object({
+        ...personalDetailFields,
         username: z.string().trim()
             .refine((username) => username === '' || username.length >= 3, { error: 'Username must be at least 3 characters long.' }),
         email: z.email({ error: 'Please enter a valid email address.' }).trim(),
-        firstname: z.string().trim().min(2, { error: 'First name must be at least 2 characters long.' })
-            .regex(NAME_PATTERN, { error: 'First name can only contain letters, spaces, hyphens and apostrophes.' }),
-        lastname: z.string().trim().min(2, { error: 'Last name must be at least 2 characters long.' })
-            .regex(NAME_PATTERN, { error: 'Last name can only contain letters, spaces, hyphens and apostrophes.' }),
         identitynumber: z.string().trim()
             .regex(/^\d{13}$/, { error: 'ID number must be exactly 13 digits.' })
             .refine((id) => !/^\d{13}$/.test(id) || getBirthDateFromIdNumber(id) !== null, {
@@ -89,14 +102,6 @@ export const RegisterFormScheme = z
                 const birthDate = getBirthDateFromIdNumber(id)
                 return birthDate === null || isAtLeast18(birthDate)
             }, { error: 'You must be at least 18 years old to register.' }),
-        phonenumber: z.string().trim()
-            .regex(/^\d{10}$/, { error: 'Phone number must be 10 digits.' }),
-        street: addressLine('Street address'),
-        suburb: addressLine('Suburb'),
-        city: addressLine('City'),
-        province: z.enum(Object.keys(PROVINCES) as [ProvinceCode, ...ProvinceCode[]], { error: 'Select your province.' }),
-        postalcode: z.string().trim()
-            .regex(/^\d{4}$/, { error: 'Postal code must be 4 digits.' }),
         password: PasswordRulesScheme,
         confirmpassword: z.string(),
     })
@@ -108,6 +113,36 @@ export const RegisterFormScheme = z
         path: ['username'],
         error: "Your username can't be an email address other than the one you're registering with.",
     })
+
+export const ProfileFormScheme = z.object(personalDetailFields)
+
+export type ProfileFormValues = Record<keyof typeof personalDetailFields, string>
+
+export type ProfileFormState = {
+    errors?: Partial<Record<keyof ProfileFormValues, string[]>>
+    values: ProfileFormValues
+    message?: string
+    /** True once the API has saved the details. */
+    saved?: boolean
+}
+
+export const ChangePasswordFormScheme = z
+    .object({
+        currentpassword: z.string().min(1, { error: 'Enter your current password.' }),
+        password: PasswordRulesScheme,
+        confirmpassword: z.string(),
+    })
+    .refine((data) => data.password === data.confirmpassword, {
+        path: ['confirmpassword'],
+        error: 'Passwords do not match.',
+    })
+
+export type ChangePasswordFormState = {
+    errors?: { currentpassword?: string[]; password?: string[]; confirmpassword?: string[] }
+    message?: string
+    /** The password was changed. */
+    done?: boolean
+}
 
 export type RegisterFormErrors = {
     username?: string[]

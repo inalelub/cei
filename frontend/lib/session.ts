@@ -9,6 +9,7 @@ export type CurrentUser = {
     email: string
     firstName: string
     lastName: string
+    phoneNumber: string
     /** `null` only for accounts created before an address was required. */
     address: {
         street: string

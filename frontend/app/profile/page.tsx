@@ -1,54 +1,22 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, CircleCheck, CircleDashed, UserRound } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleDashed } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
 import { Panel, PanelHeader } from "@/components/panel";
-import { PROVINCES } from "@/lib/definitions";
+import { ProfileDetails } from "@/components/profile-details";
+import { PasswordCard } from "@/components/password-card";
 import { getCurrentUser, getVotingStatus } from "@/lib/session";
-
-function maskIdentityNumber(identityNumber: string) : string {
-  return identityNumber.length > 4 ? `${"•".repeat(identityNumber.length - 4)}${identityNumber.slice(-4)}` : identityNumber;
-}
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const status = await getVotingStatus();
-  const { address } = user;
-
-  const details = [
-    { label: "First name", value: user.firstName },
-    { label: "Last name", value: user.lastName },
-    { label: "Email", value: user.email },
-    { label: "ID number", value: maskIdentityNumber(user.identityNumber) },
-    {
-      label: "Address",
-      value: address
-        ? [address.street, address.suburb, address.city, PROVINCES[address.province], address.postalCode].join(", ")
-        : "Not on file",
-    },
-  ];
 
   return (
     <PageShell widthClass="max-w-2xl">
       <div className="flex flex-col gap-6">
-        <Panel>
-          <PanelHeader
-            icon={<UserRound className="size-6" aria-hidden />}
-            title={`${user.firstName} ${user.lastName}`}
-            description="Your voter account details."
-          />
-
-          <dl className="divide-y divide-cei-border border-y border-cei-border">
-            {details.map(({ label, value }) => (
-              <div key={label} className="flex flex-col gap-0.5 py-3 sm:flex-row sm:items-center sm:gap-6">
-                <dt className="w-32 shrink-0 text-[13px] text-cei-gray">{label}</dt>
-                <dd className="min-w-0 break-words text-sm font-medium text-cei-navy">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
+        <ProfileDetails user={user} />
 
         <Panel>
           {status === null ? (
@@ -77,6 +45,8 @@ export default async function ProfilePage() {
             </>
           )}
         </Panel>
+
+        <PasswordCard />
       </div>
     </PageShell>
   );

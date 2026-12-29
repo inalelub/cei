@@ -30,7 +30,9 @@ Registration, login, email confirmation, and password recovery are public. Logou
 | POST | `/api/auth/resend-confirmation` | Resend the confirmation email |
 | POST | `/api/auth/forgot-password` | Send a password reset link |
 | POST | `/api/auth/reset-password` | Reset password via `?email={email}&token={token}` with `NewPassword` in the body. Failures include Identity error `codes` (for example `InvalidToken`) |
-| GET | `/api/auth/me` | Get the authenticated user's profile |
+| GET | `/api/auth/me` | Get the authenticated user's profile, including `PhoneNumber` and `Address` (`null` for accounts created before an address was required) |
+| PUT | `/api/auth/me` | Update the authenticated user's `FirstName`, `LastName`, `PhoneNumber` and `Address`, with the same rules as registration. The ID number and email can't be changed. Returns the updated profile |
+| POST | `/api/auth/change-password` | Change the password with `CurrentPassword` and `NewPassword`. A wrong current password returns `400` with code `PasswordMismatch` and counts towards the sign-in lockout; a weak new password returns Identity's `Password…` codes. Renews the session cookie |
 
 Invalid input is answered with `400`. The rules are validation attributes on the request DTOs in `Models/DTOs`, and the errors are listed per field under `errors` (for example `FirstName` or `Address.Street`). Username and password mistakes that only Identity can detect (a taken username, a weak password) come back from `register` as a list of Identity errors with a `code` and `description`. Passwords need at least 8 characters, with an uppercase letter, a lowercase letter, a number and a special character.
 

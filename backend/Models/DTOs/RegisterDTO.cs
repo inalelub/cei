@@ -9,7 +9,7 @@ namespace backend.Models.DTOs;
 public class RegisterDto
 {
     // Letters and accents of any alphabet, with at least one letter. \u2019 is the curly apostrophe that phones insert.
-    private const string NamePattern = @"^[\s'\u2019\-]*\p{L}[\p{L}\p{M}\s'\u2019\-]*$";
+    public const string NamePattern = @"^[\s'\u2019\-]*\p{L}[\p{L}\p{M}\s'\u2019\-]*$";
 
     // The pattern zod uses in the frontend. [EmailAddress] only looks for an @, so it lets through addresses that can't be emailed.
     private const string EmailPattern = @"^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$";

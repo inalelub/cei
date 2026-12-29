@@ -170,6 +170,8 @@ cei/
 | POST | `/api/auth/forgot-password` | Request a password reset |
 | POST | `/api/auth/reset-password` | Reset password (`?email=…&token=…` from the emailed link, `newPassword` in the body) |
 | GET | `/api/auth/me` | Get the authenticated user's profile |
+| PUT | `/api/auth/me` | Update the authenticated user's name, phone number and address |
+| POST | `/api/auth/change-password` | Change the authenticated user's password (current password + new password) |
 
 ### Voting (`/api/voting`)
 

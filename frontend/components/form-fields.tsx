@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { CircleCheck, Eye, EyeOff } from 'lucide-react'
 
 type TextFieldProps = Omit<React.ComponentProps<'input'>, 'id'> & {
   name: string
@@ -122,6 +122,26 @@ export function SubmitButton({ pending, children, pendingLabel }: { pending: boo
     >
       {pending ? pendingLabel : children}
     </button>
+  )
+}
+
+/** An outlined button for actions next to the main one, such as Edit or Cancel. */
+export function SecondaryButton({ className, type = 'button', ...props }: React.ComponentProps<'button'>) {
+  return (
+    <button
+      type={type}
+      className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-control border border-cei-border bg-white px-4 text-sm font-semibold tracking-[0.03em] text-cei-blue uppercase transition-colors hover:bg-cei-blue-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cei-blue disabled:cursor-not-allowed disabled:opacity-70 ${className ?? ''}`}
+      {...props}
+    />
+  )
+}
+
+/** A short confirmation shown next to the button that opens the form again, such as "Your details have been saved." */
+export function SavedStatus({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm font-medium text-cei-success">
+      <CircleCheck className="size-4.5 shrink-0" aria-hidden /> {children}
+    </p>
   )
 }
 
