@@ -8,4 +8,6 @@ public record VotingResultsDto(int TotalVotes, IReadOnlyList<PartyResultDto> Par
 
 public record VotingStatsDto(int TotalVotes, int TotalUsers, int TotalVotedUsers, int TotalNonVotedUsers, double TurnoutPercentage);
 
+public record CastVoteRequestDto(int? PartyId);
+
 public record UserVotingStatusDto(string UserId, bool HasVoted);

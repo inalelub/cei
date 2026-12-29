@@ -27,8 +27,7 @@ The Next.js frontend for the CEI voting portal. It provides user registration, l
 | `/email-confirmed` | Shown after the email is confirmed |
 | `/email-confirmation-failed` | Shown when the confirmation link is invalid or expired |
 | `/resend-confirmation` | Request a new confirmation email (`?email=…` fills in the field) |
-| `/parties` | Browse available political parties |
-| `/vote/{partyId}` | Review a party and cast a vote |
+| `/parties` | Browse available political parties, then review a party and cast a vote |
 | `/thank-you` | Confirmation after a successful vote |
 
 ## API Contract
@@ -49,7 +48,7 @@ The auth and vote actions pass the browser's address to the API in `X-Forwarded-
 ### Voting (`/api/voting`)
 
 - **GET** `/api/voting/parties` — Fetch available parties (each item includes `id` and `name`, also accepts `partyId`/`partyName`)
-- **POST** `/api/voting/vote?partyId={id}` — Cast a vote for a party
+- **POST** `/api/voting/vote` — Cast a vote for a party, sent as `{ "partyId": 5 }` in the body
 
 Voting endpoints require the authenticated session cookie. Server components load the parties and a server action casts the vote, both forwarding the user's cookie to the API.
 
@@ -97,8 +96,7 @@ frontend/
 │   ├── email-confirmed/   # Confirmation result pages
 │   ├── email-confirmation-failed/
 │   ├── resend-confirmation/ # Request a new confirmation email
-│   ├── parties/           # Party listing
-│   ├── vote/[partyId]/    # Vote confirmation
+│   ├── parties/           # Party listing and vote confirmation
 │   └── thank-you/         # Post-vote page
 ├── components/            # Shared UI components
 │   ├── ui/                # shadcn/ui primitives (button, card, input, etc.)

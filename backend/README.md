@@ -51,7 +51,7 @@ All endpoints require the user to be authenticated.
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/voting/parties` | List all available parties |
-| POST | `/api/voting/vote?partyId={id}` | Cast a vote (one per user; returns `409` if already voted, `403` with `codes` `ElectionNotStarted` or `ElectionEnded` outside the [voting period](../README.md#voting-period)) |
+| POST | `/api/voting/vote` | Cast a vote, with the party in the JSON body: `{ "partyId": 5 }` (one per user; returns `409` if already voted, `403` with `codes` `ElectionNotStarted` or `ElectionEnded` outside the [voting period](../README.md#voting-period)) |
 | GET | `/api/voting/results` | Get vote counts grouped by party |
 
 ## Prerequisites
@@ -156,6 +156,7 @@ The API uses ASP.NET Identity with cookie-based sessions:
 - A confirmation email is sent; the account cannot log in until confirmed
 - Login returns an authentication cookie used for subsequent requests
 - Each user can vote exactly once — the API enforces this at the database level
+- Votes can't be traced to a voter: a vote row has no user id, its time is rounded down to the hour, its key is a random GUID (so rows don't keep the order votes were cast in), and the chosen party is sent in the request body rather than the URL, which proxies and access logs record
 
 ## Email links
 
