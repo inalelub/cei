@@ -58,7 +58,7 @@ public static class VotingEndpoints
             return TypedResults.Ok(new UserVotingStatusDto(registeredUser.Id, registeredUser.HasVoted));
         }
         
-        static async Task<IResult> CastVote(ApplicationDbContext db, UserManager<ApplicationUser> userManager, ClaimsPrincipal principal, HttpContext httpContext, [FromQuery] int? partyId, IOptions<ElectionSettings> election, ILogger<ApplicationUser> logger)
+        static async Task<IResult> CastVote(ApplicationDbContext db, UserManager<ApplicationUser> userManager, ClaimsPrincipal principal, HttpContext httpContext, [FromBody] CastVoteRequestDto request, IOptions<ElectionSettings> election, ILogger<ApplicationUser> logger)
         {
             var clientIp = RateLimitPolicies.ClientIp(httpContext);
             var refusal = ElectionPeriodValidator.Validate(election.Value, DateTimeOffset.UtcNow);
@@ -76,6 +76,8 @@ public static class VotingEndpoints
                 logger.LogWarning("Vote rejected: user not found, from {ClientIp}", clientIp);
                 return TypedResults.NotFound();
             }
+
+            var partyId = request.PartyId;
 
             if (partyId is null || !await db.Parties.AnyAsync(p => p.Id == partyId))
             {
@@ -96,7 +98,7 @@ public static class VotingEndpoints
                 return TypedResults.Conflict("The user has voted");
             }
 
-            db.Votes.Add(new Vote { PartyId = partyId.Value, CastAt = DateTime.UtcNow.TruncateToHour() });
+            db.Votes.Add(new Vote { Id = Guid.NewGuid(), PartyId = partyId.Value, CastAt = DateTime.UtcNow.TruncateToHour() });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 

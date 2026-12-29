@@ -33,9 +33,11 @@ export async function castVote(_prevState: VoteState, partyId: string): Promise<
     let response: Response
 
     try {
-        response = await fetch(`${API_INTERNAL_BASE_URL}/api/voting/vote?partyId=${partyId}`, {
+        // The party goes in the body, never the URL: proxies and access logs record URLs.
+        response = await fetch(`${API_INTERNAL_BASE_URL}/api/voting/vote`, {
             method: 'POST',
-            headers: { Cookie: await cookieHeader(), ...(await forwardedForHeader()) },
+            headers: { Cookie: await cookieHeader(), 'Content-Type': 'application/json', ...(await forwardedForHeader()) },
+            body: JSON.stringify({ partyId: Number(partyId) }),
             cache: 'no-store',
             redirect: 'manual',
         })

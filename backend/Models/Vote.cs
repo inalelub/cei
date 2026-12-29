@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace backend.Models;
 
@@ -8,8 +9,11 @@ namespace backend.Models;
 /// </summary>
 public class Vote
 {
+    // A random key, so the rows don't keep the order in which votes were cast. The caller sets it with Guid.NewGuid(),
+    // because EF Core would otherwise generate sequential GUIDs for SQL Server, which keep that order.
     [Key]
-    public int Id { get; set; }
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
 
     // When the vote was cast (UTC), rounded down to the hour so it can't be matched to a voter by timing
     public DateTime CastAt { get; set; }
