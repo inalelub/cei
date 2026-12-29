@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState } from 'react'
 import { CircleCheck, KeyRound, MailWarning } from 'lucide-react'
 import { resetPassword } from '@/app/actions/auth'
 import { ResetPasswordFormState } from '@/lib/definitions'
+import { usePasswordPair } from '@/lib/use-password-pair'
 import { Panel, PanelHeader } from '@/components/panel'
 import { FormAlert, PasswordField, PasswordRules, SubmitButton } from '@/components/form-fields'
 
@@ -33,7 +34,7 @@ export function InvalidResetLink() {
 
 export function ResetPasswordForm({ email, token }: { email: string; token: string }) {
   const [state, action, pending] = useActionState(resetPassword.bind(null, email, token), initialState)
-  const [password, setPassword] = useState('')
+  const passwords = usePasswordPair()
   const errors = state.errors ?? {}
 
   if (state.invalidLink) return <InvalidResetLink />
@@ -61,7 +62,7 @@ export function ResetPasswordForm({ email, token }: { email: string; token: stri
         description={`For ${email}`}
       />
 
-      <form action={action} className="flex flex-col gap-4" noValidate>
+      <form action={action} onReset={passwords.onFormReset} className="flex flex-col gap-4" noValidate>
         {state.message ? <FormAlert>{state.message}</FormAlert> : null}
 
         <div className="flex flex-col gap-2">
@@ -70,17 +71,18 @@ export function ResetPasswordForm({ email, token }: { email: string; token: stri
             label="New password"
             autoComplete="new-password"
             errors={errors.password?.length ? [`Password must ${errors.password.join(', ')}.`] : undefined}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={passwords.onPasswordChange}
             required
           />
-          <PasswordRules value={password} />
+          <PasswordRules value={passwords.password} />
         </div>
 
         <PasswordField
           name="confirmpassword"
           label="Confirm new password"
           autoComplete="new-password"
-          errors={errors.confirmpassword}
+          errors={passwords.confirmationErrors(errors.confirmpassword)}
+          onChange={passwords.onConfirmationChange}
           required
         />
 

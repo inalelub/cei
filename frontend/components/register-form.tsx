@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { register } from '@/app/actions/auth'
 import { PROVINCES, RegisterFormState } from '@/lib/definitions'
+import { usePasswordPair } from '@/lib/use-password-pair'
 import { Panel, PanelHeader } from '@/components/panel'
 import { FormAlert, PasswordField, PasswordRules, SelectField, SubmitButton, TextField } from '@/components/form-fields'
 
@@ -27,7 +28,7 @@ const initialState: RegisterFormState = {
 
 export function RegisterForm() {
   const [state, action, pending] = useActionState(register, initialState)
-  const [password, setPassword] = useState('')
+  const passwords = usePasswordPair()
   const errors = state?.errors ?? {}
   const values = state?.values ?? initialState.values
 
@@ -39,7 +40,7 @@ export function RegisterForm() {
         description="Enter your details as they appear on your South African ID."
       />
 
-      <form action={action} className="flex flex-col gap-5" noValidate>
+      <form action={action} onReset={passwords.onFormReset} className="flex flex-col gap-5" noValidate>
         {state?.message ? <FormAlert>{state.message}</FormAlert> : null}
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -87,11 +88,11 @@ export function RegisterForm() {
           <div className="flex flex-col gap-2">
             <PasswordField name="password" label="Password" autoComplete="new-password"
               errors={errors.password?.length ? [`Password must ${errors.password.join(', ')}.`] : undefined}
-              onChange={(e) => setPassword(e.target.value)} required />
-            <PasswordRules value={password} />
+              onChange={passwords.onPasswordChange} required />
+            <PasswordRules value={passwords.password} />
           </div>
           <PasswordField name="confirmpassword" label="Confirm password" autoComplete="new-password"
-            errors={errors.confirmpassword} required />
+            errors={passwords.confirmationErrors(errors.confirmpassword)} onChange={passwords.onConfirmationChange} required />
         </div>
 
         <SubmitButton pending={pending} pendingLabel="Creating account…">Register</SubmitButton>

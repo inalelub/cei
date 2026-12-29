@@ -9,12 +9,18 @@ import {
     ResendConfirmationFormState,
     ResetPasswordFormState,
     ResetPasswordFormScheme,
+    ProfileFormState,
+    ProfileFormValues,
+    ProfileFormScheme,
+    ChangePasswordFormState,
+    ChangePasswordFormScheme,
 } from "@/lib/definitions";
 import * as z from 'zod'
 import { redirect } from "next/navigation";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { API_INTERNAL_BASE_URL } from "@/lib/api";
-import { cookieHeader, IDENTITY_COOKIE_PREFIX } from "@/lib/session";
+import { cookieHeader, IDENTITY_COOKIE_PREFIX, isSignedOutResponse } from "@/lib/session";
 import { forwardedForHeader } from "@/lib/client-ip";
 
 type IdentityError = { 
@@ -178,15 +184,7 @@ export async function register(prevState: RegisterFormState, formData: FormData)
             }
         }
 
-        // Framework validation (400) puts per-field errors under `errors` with PascalCase keys.
-        const problemErrors: RegisterFormErrors = {}
-        if (body?.errors) {
-            for (const [key, messages] of Object.entries(body.errors)) {
-                // Address errors arrive as `Address.Street`.
-                const field = key.toLowerCase().replace('address.', '') as keyof RegisterFormErrors
-                if (field in values || field === 'password') problemErrors[field] = messages
-            }
-        }
+        const problemErrors: RegisterFormErrors = fieldErrorsFrom(body, [...Object.keys(values), 'password'])
 
         return {
             errors: problemErrors,
@@ -313,6 +311,117 @@ export async function resetPassword(email: string, token: string, prevState: Res
     return {
         message: problem?.detail ?? problem?.title ?? 'We could not reset your password. Please try again.',
     }
+}
+
+/** Saves corrected details for the signed-in user. The API takes the user from the session, so it can only change their own. */
+export async function updateProfile(prevState: ProfileFormState, formData: FormData): Promise<ProfileFormState> {
+    const values = Object.fromEntries(ProfileFormScheme.keyof().options.map((field) => [field, String(formData.get(field) ?? '')])) as ProfileFormValues
+
+    const validatedForm = ProfileFormScheme.safeParse(values)
+
+    if (!validatedForm.success) {
+        return { errors: validatedForm.error.flatten().fieldErrors, values }
+    }
+
+    const { firstname, lastname, phonenumber, street, suburb, city, province, postalcode } = validatedForm.data
+
+    let response: Response
+
+    try {
+        response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/me`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader() },
+            body: JSON.stringify({
+                firstName: firstname,
+                lastName: lastname,
+                phoneNumber: phonenumber,
+                address: { street, suburb, city, province, postalCode: postalcode },
+            }),
+            cache: 'no-store',
+            redirect: 'manual',
+        })
+    } catch {
+        return { values, message: 'We could not reach the server. Please try again shortly.' }
+    }
+
+    if (isSignedOutResponse(response)) redirect('/login')
+
+    if (!response.ok) {
+        const problem = await readJson<ProblemDetails>(response)
+        const errors = fieldErrorsFrom(problem, Object.keys(values))
+
+        return {
+            errors,
+            values,
+            message: Object.keys(errors).length
+                ? undefined
+                : problem?.detail ?? problem?.title ?? 'We could not save your details. Please try again.',
+        }
+    }
+
+    // Shows the new details on the profile and the new name in the header straight away.
+    refresh()
+    return { values, saved: true }
+}
+
+export async function changePassword(prevState: ChangePasswordFormState, formData: FormData): Promise<ChangePasswordFormState> {
+    const validatedForm = ChangePasswordFormScheme.safeParse(Object.fromEntries(formData))
+
+    if (!validatedForm.success) {
+        return { errors: validatedForm.error.flatten().fieldErrors }
+    }
+
+    let response: Response
+
+    try {
+        response = await fetch(`${API_INTERNAL_BASE_URL}/api/auth/change-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader() },
+            body: JSON.stringify({ currentPassword: validatedForm.data.currentpassword, newPassword: validatedForm.data.password }),
+            cache: 'no-store',
+            redirect: 'manual',
+        })
+    } catch {
+        return { message: 'We could not reach the server. Please try again shortly.' }
+    }
+
+    if (isSignedOutResponse(response)) redirect('/login')
+
+    if (response.ok) {
+        // The API renews the session cookie with the new password, and the old one stops working.
+        await forwardSetCookies(response)
+        return { done: true }
+    }
+
+    const problem = await readJson<ProblemDetails & { codes?: string[] }>(response)
+
+    if (problem?.codes?.includes('PasswordMismatch')) {
+        return {
+            errors: {
+                currentpassword: ['Your current password is incorrect. After several failed attempts, you will need to wait a few minutes before trying again.'],
+            },
+        }
+    }
+
+    return {
+        message: problem?.detail ?? problem?.title ?? 'We could not change your password. Please try again.',
+    }
+}
+
+/**
+ * The per-field errors of an API validation problem, for the given form fields. The API uses
+ * PascalCase keys, and address errors arrive as `Address.Street`.
+ */
+function fieldErrorsFrom(problem: ProblemDetails | IdentityError[] | null, fields: string[]): Record<string, string[]> {
+    const fieldErrors: Record<string, string[]> = {}
+    if (!problem || Array.isArray(problem) || !problem.errors) return fieldErrors
+
+    for (const [key, messages] of Object.entries(problem.errors)) {
+        const field = key.toLowerCase().replace('address.', '')
+        if (fields.includes(field)) fieldErrors[field] = messages
+    }
+
+    return fieldErrors
 }
 
 /**

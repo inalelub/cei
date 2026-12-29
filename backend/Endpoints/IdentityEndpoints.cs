@@ -1,7 +1,6 @@
 ﻿using System.Security.Claims;
 using backend.Data;
 using backend.Helpers;
-using backend.Models;
 using backend.Models.DTOs;
 using backend.Services;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +26,8 @@ public static class IdentityEndpoints
         group.MapPost("/resend-confirmation", ResendConfirmation).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/forgot-password", ForgotPassword).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/reset-password", ResetPassword).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/change-password", ChangePassword);
+        group.MapPut("/me", UpdateUser);
         group.MapGet("/me", GetUser);
         return;
 
@@ -55,14 +56,7 @@ public static class IdentityEndpoints
                 LastName = dto.LastName,
                 IdentityNumber = dto.IdentityNumber,
                 PhoneNumber = dto.PhoneNumber,
-                Address = new Address
-                {
-                    Street = dto.Address.Street!,
-                    Suburb = dto.Address.Suburb!,
-                    City = dto.Address.City!,
-                    Province = dto.Address.Province!.Value,
-                    ZipCode = dto.Address.PostalCode!,
-                },
+                Address = dto.Address.ToAddress(),
             };
 
             // Check the username and password before looking at the email, so a mistake there is reported whether the email is already registered.
@@ -150,7 +144,7 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Logged out successfully." });
         }
 
-        static async Task<IResult> ConfirmEmail(UserManager<ApplicationUser> userManager, ApplicationDbContext db, [FromQuery] string email, [FromQuery] string token, ILogger<ApplicationUser> logger)
+static async Task<IResult> ConfirmEmail(UserManager<ApplicationUser> userManager, ApplicationDbContext db, [FromQuery] string email, [FromQuery] string token, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.FindByEmailAsync(email);
 
@@ -261,25 +255,87 @@ public static class IdentityEndpoints
             return TypedResults.Ok(new { message = "Password reset successfully." });
         }
 
+        static async Task<IResult> ChangePassword(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ClaimsPrincipal userPrincipal, [FromBody] ChangePasswordDto dto, ILogger<ApplicationUser> logger)
+        {
+            var user = await userManager.GetUserAsync(userPrincipal);
+            if (user == null) return UserNotFound(userPrincipal, logger);
+
+            if (!await CheckPasswordWithLockout(userManager, user, dto.CurrentPassword))
+            {
+                logger.LogWarning("Password change refused for user {UserId}: wrong current password or locked out.", user.Id);
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Password change failed",
+                    detail: "Your current password is incorrect.",
+                    extensions: new Dictionary<string, object?> { ["codes"] = new[] { PasswordMismatchCode } });
+            }
+
+            var result = await userManager.ChangePasswordAsync(user, dto.CurrentPassword, dto.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                logger.LogWarning("Failed to change the password of user {UserId}. Errors: {Errors}", user.Id, string.Join(", ", result.Errors.Select(error => error.Code)));
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Password change failed",
+                    detail: string.Join(" ", result.Errors.Select(error => error.Description)),
+                    // Lets the website show the broken password rules under the new password field.
+                    extensions: new Dictionary<string, object?> { ["codes"] = result.Errors.Select(error => error.Code).ToArray() });
+            }
+
+            // The new password renews the security stamp, which signs out the user's other sessions when their cookies are next checked. A new cookie keeps this one signed in.
+            await signInManager.RefreshSignInAsync(user);
+
+            logger.LogInformation("Password for user {UserId} changed successfully.", user.Id);
+            return TypedResults.Ok(new { message = "Password changed successfully." });
+        }
+
         static async Task<IResult> GetUser(UserManager<ApplicationUser> userManager, ApplicationDbContext db, ClaimsPrincipal userPrincipal, ILogger<ApplicationUser> logger)
         {
             var user = await userManager.GetUserAsync(userPrincipal);
-            if (user == null)
-            {
-                logger.LogWarning(
-                    "Unable to retrieve authenticated user with subject {UserId}.",
-                    userPrincipal.FindFirstValue(ClaimTypes.NameIdentifier));
-
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status404NotFound,
-                    title: "User not found",
-                    detail: "The authenticated user account could not be found.");
-            }
-
-            var address = await db.Addresses.Where(a => a.ApplicationUserId == user.Id).Select(a => new { a.Street, a.Suburb, a.City, a.Province, PostalCode = a.ZipCode }).SingleOrDefaultAsync();
+            if (user == null) return UserNotFound(userPrincipal, logger);
 
             logger.LogInformation("Retrieved profile for user {UserId} successfully.", user.Id);
-            return TypedResults.Ok(new { identityNumber = user.IdentityNumber, email = user.Email, firstName = user.FirstName, lastName = user.LastName, address });
+            return await Profile(db, user);
+        }
+
+        // The user comes from the session, never from the request, so a user can only change their own details.
+        static async Task<IResult> UpdateUser(UserManager<ApplicationUser> userManager, ApplicationDbContext db, ClaimsPrincipal userPrincipal, [FromBody] UpdateProfileDto dto, ILogger<ApplicationUser> logger)
+        {
+            var user = await userManager.GetUserAsync(userPrincipal);
+            if (user == null) return UserNotFound(userPrincipal, logger);
+
+            user.FirstName = dto.FirstName;
+            user.LastName = dto.LastName;
+            user.PhoneNumber = dto.PhoneNumber;
+
+            // Loaded so the update below saves it with the user. Accounts created before an address was required get one now.
+            await db.Entry(user).Reference(u => u.Address).LoadAsync();
+            var address = dto.Address.ToAddress();
+
+            if (user.Address is null)
+            {
+                user.Address = address;
+            }
+            else
+            {
+                user.Address.Street = address.Street;
+                user.Address.Suburb = address.Suburb;
+                user.Address.City = address.City;
+                user.Address.Province = address.Province;
+                user.Address.ZipCode = address.ZipCode;
+            }
+
+            var result = await userManager.UpdateAsync(user);
+
+            if (!result.Succeeded)
+            {
+                logger.LogError("Failed to update the profile of user {UserId}. Errors: {Errors}", user.Id, string.Join(", ", result.Errors.Select(error => error.Code)));
+                return TypedResults.BadRequest(result.Errors);
+            }
+
+            logger.LogInformation("Updated profile for user {UserId} successfully.", user.Id);
+            return await Profile(db, user);
         }
     }
 }

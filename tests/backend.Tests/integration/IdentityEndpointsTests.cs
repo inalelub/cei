@@ -813,6 +813,204 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         Assert.Equal(user.FirstName, profile.FirstName);
         Assert.Equal(user.LastName, profile.LastName);
         Assert.Equal(user.IdentityNumber, profile.IdentityNumber);
+        Assert.Equal(user.PhoneNumber, profile.PhoneNumber);
+    }
+
+    [Fact]
+    public async Task UpdateMe_RefusesASignedOutCaller()
+    {
+        using var client = factory.CreateTestClient();
+
+        var response = await client.PutAsJsonAsync("/api/auth/me", ProfileUpdateRequest());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateMe_SavesTheNewDetailsAndReturnsThem()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        var response = await client.PutAsJsonAsync("/api/auth/me", ProfileUpdateRequest());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var expectedAddress = new ProfileAddress("7 Long Street", "Gardens", "Cape Town", "WC", "8001");
+        var returned = await response.Content.ReadFromJsonAsync<UserProfile>();
+        var profile = await client.GetFromJsonAsync<UserProfile>("/api/auth/me");
+        foreach (var shown in new[] { returned, profile })
+        {
+            Assert.Equal("Thandi", shown?.FirstName);
+            Assert.Equal("Mokoena", shown?.LastName);
+            Assert.Equal("0821234567", shown?.PhoneNumber);
+            Assert.Equal(expectedAddress, shown?.Address);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateMe_ChangesTheExistingAddressInsteadOfAddingAnother()
+    {
+        var email = UniqueEmail();
+        var user = await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+        await client.PutAsJsonAsync("/api/auth/me", ProfileUpdateRequest());
+        var request = ProfileUpdateRequest();
+        ((Dictionary<string, string?>)request["address"]!)["city"] = "Stellenbosch";
+
+        var response = await client.PutAsJsonAsync("/api/auth/me", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var address = Assert.Single(db.Addresses.Where(a => a.ApplicationUserId == user.Id));
+        Assert.Equal("Stellenbosch", address.City);
+    }
+
+    [Fact]
+    public async Task UpdateMe_KeepsTheEmailAndIdNumber()
+    {
+        var email = UniqueEmail();
+        var user = await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+        var request = ProfileUpdateRequest();
+        request["email"] = UniqueEmail();
+        request["identityNumber"] = TestIdentityNumbers.Next();
+
+        var response = await client.PutAsJsonAsync("/api/auth/me", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var profile = await client.GetFromJsonAsync<UserProfile>("/api/auth/me");
+        Assert.Equal(email, profile?.Email);
+        Assert.Equal(user.IdentityNumber, profile?.IdentityNumber);
+    }
+
+    [Theory]
+    [InlineData("firstName", "A", "FirstName")]
+    [InlineData("firstName", null, "FirstName")]
+    [InlineData("lastName", "<b>", "LastName")]
+    [InlineData("phoneNumber", "012345678", "PhoneNumber")]
+    [InlineData("address", null, "Address")]
+    public async Task UpdateMe_ReturnsFieldErrorForInvalidInput(string field, string? value, string errorKey)
+    {
+        var request = ProfileUpdateRequest();
+        request[field] = value;
+
+        await AssertProfileUpdateRejected(request, errorKey);
+    }
+
+    [Theory]
+    [InlineData("street", "   ", "Address.Street")]
+    [InlineData("province", "99", "Address.Province")]
+    [InlineData("postalCode", "123", "Address.PostalCode")]
+    public async Task UpdateMe_ReturnsFieldErrorForInvalidAddress(string field, string? value, string errorKey)
+    {
+        var request = ProfileUpdateRequest();
+        ((Dictionary<string, string?>)request["address"]!)[field] = value;
+
+        await AssertProfileUpdateRejected(request, errorKey);
+    }
+
+    [Fact]
+    public async Task ChangePassword_RefusesASignedOutCaller()
+    {
+        using var client = factory.CreateTestClient();
+
+        var response = await PostChangePassword(client, InitialPassword, NewPassword);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_ChangesThePasswordAndKeepsTheSessionSignedIn()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        var response = await PostChangePassword(client, InitialPassword, NewPassword);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        using var other = factory.CreateTestClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostLogin(other, email, InitialPassword)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostLogin(other, email, NewPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_RejectsAWrongCurrentPassword()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        var response = await PostChangePassword(client, WrongPassword, NewPassword);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["PasswordMismatch"], await ReadErrorCodes(response));
+        using var other = factory.CreateTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await PostLogin(other, email, InitialPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WrongCurrentPasswordsLockTheAccountLikeSignIn()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        for (var attempt = 0; attempt < MaxFailedAttempts; attempt++)
+        {
+            await PostChangePassword(client, WrongPassword, NewPassword);
+        }
+
+        var response = await PostChangePassword(client, InitialPassword, NewPassword);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["PasswordMismatch"], await ReadErrorCodes(response));
+        using var other = factory.CreateTestClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostLogin(other, email, InitialPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_ReturnsPasswordErrorCodesForAWeakPassword()
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        var response = await PostChangePassword(client, InitialPassword, "weak");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var codes = await ReadErrorCodes(response);
+        Assert.NotEmpty(codes);
+        Assert.All(codes, code => Assert.StartsWith("Password", code));
+        Assert.DoesNotContain("PasswordMismatch", codes);
+    }
+
+    [Theory]
+    [InlineData("currentPassword", "CurrentPassword")]
+    [InlineData("newPassword", "NewPassword")]
+    public async Task ChangePassword_ReturnsFieldErrorForNull(string field, string errorKey)
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+        var request = new Dictionary<string, string?> { ["currentPassword"] = InitialPassword, ["newPassword"] = NewPassword, [field] = null };
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        Assert.Equal(errorKey, Assert.Single(problem!.Errors).Key);
     }
 
     private async Task<ApplicationUser> CreateUser(
@@ -881,6 +1079,21 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         if (request.GetValueOrDefault("email") is string email) await AssertNoUser(email);
     }
 
+    // Signs in a new user, sends the update and expects a validation error for that field only.
+    private async Task AssertProfileUpdateRejected(Dictionary<string, object?> request, string errorKey)
+    {
+        var email = UniqueEmail();
+        await CreateUser(email);
+        using var client = factory.CreateTestClient();
+        await Login(client, email);
+
+        var response = await client.PutAsJsonAsync("/api/auth/me", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        Assert.Equal(errorKey, Assert.Single(problem!.Errors).Key);
+    }
+
     private async Task AssertNoUser(string email)
     {
         using var scope = factory.Services.CreateScope();
@@ -898,6 +1111,21 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
         ["phoneNumber"] = "0123456789",
         ["password"] = InitialPassword,
         ["address"] = ValidAddress()
+    };
+
+    private static Dictionary<string, object?> ProfileUpdateRequest() => new()
+    {
+        ["firstName"] = "Thandi",
+        ["lastName"] = "Mokoena",
+        ["phoneNumber"] = "0821234567",
+        ["address"] = new Dictionary<string, string?>
+        {
+            ["street"] = "7 Long Street",
+            ["suburb"] = "Gardens",
+            ["city"] = "Cape Town",
+            ["province"] = "WC",
+            ["postalCode"] = "8001"
+        }
     };
 
     private static Dictionary<string, string?> ValidAddress() => new()
@@ -951,9 +1179,11 @@ public sealed class IdentityEndpointsTests(AuthApiFactory factory) : IClassFixtu
     
     private static Task<HttpResponseMessage> PostResetPassword(HttpClient client, string email, string token) => client.PostAsJsonAsync($"/api/auth/reset-password?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}", new { newPassword = NewPassword });
     
+    private static Task<HttpResponseMessage> PostChangePassword(HttpClient client, string currentPassword, string newPassword) => client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword, newPassword });
+
     private static string UniqueEmail() => $"auth-{Guid.NewGuid():N}@example.test";
 
-    private sealed record UserProfile(string? IdentityNumber, string? Email, string? FirstName, string? LastName, ProfileAddress? Address);
+    private sealed record UserProfile(string? IdentityNumber, string? Email, string? FirstName, string? LastName, string? PhoneNumber, ProfileAddress? Address);
 
     private sealed record ProfileAddress(string Street, string Suburb, string City, string Province, string PostalCode);
 

@@ -145,7 +145,7 @@ flowchart TD
     P -.->|"already voted"| PR["/profile"]
     V -.->|"not signed in"| LG
     V -.->|"already voted"| PR
-    PR["/profile<br/>account details and voting status"] -->|"hasn't voted"| P
+    PR["/profile<br/>account details, password and voting status"] -->|"hasn't voted"| P
 ```
 
 - `/parties` and `/vote/{partyId}` call `requireVoterWhoHasNotVoted()` ([lib/session.ts](../frontend/lib/session.ts)). It sends signed-out visitors to `/login` and people who already voted to `/profile`.
@@ -171,7 +171,7 @@ flowchart TD
 | `/parties` | The ballot | [app/parties](../frontend/app/parties), [components/party-list.tsx](../frontend/components/party-list.tsx) |
 | `/vote/{partyId}` | Review and confirm your choice | [app/vote/[partyId]](../frontend/app/vote/%5BpartyId%5D), [components/vote-confirmation.tsx](../frontend/components/vote-confirmation.tsx) |
 | `/thank-you` | Vote recorded | [app/thank-you](../frontend/app/thank-you) |
-| `/profile` | Account details and voting status | [app/profile](../frontend/app/profile) |
+| `/profile` | Account details (editable apart from the ID number and email), password change and voting status | [app/profile](../frontend/app/profile) |
 
 Where the work happens:
 

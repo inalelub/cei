@@ -25,4 +25,14 @@ public class AddressDto
     [Required(ErrorMessage = "Postal code is required")]
     [RegularExpression(@"^\d{4}$", ErrorMessage = "Postal code must be 4 digits")]
     public string? PostalCode { get; set; }
+
+    /// <summary>The address to save. Only call it once the rules above have passed.</summary>
+    public Address ToAddress() => new()
+    {
+        Street = Street!,
+        Suburb = Suburb!,
+        City = City!,
+        Province = Province!.Value,
+        ZipCode = PostalCode!,
+    };
 }

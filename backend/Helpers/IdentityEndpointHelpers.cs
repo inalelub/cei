@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using backend.Data;
 using backend.Models.DTOs;
 using backend.Services;
@@ -19,6 +20,7 @@ public static class IdentityEndpointHelpers
     public const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
     public const string InvalidUserNameCode = nameof(IdentityErrorDescriber.InvalidUserName);
     public const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
+    public const string PasswordMismatchCode = nameof(IdentityErrorDescriber.PasswordMismatch);
     public const string IdentityNumberTakenCode = "IdentityNumberTaken";
     public const string EmailNotConfirmedCode = "EmailNotConfirmed";
 
@@ -134,4 +136,23 @@ public static class IdentityEndpointHelpers
         title: "Password reset failed",
         detail: "The reset link is invalid or has expired.",
         extensions: new Dictionary<string, object?> { ["codes"] = new[] { InvalidTokenCode } });
+    
+    /// <summary>Returns a 404 problem response when the authenticated user cannot be found in the database.</summary>
+    public static IResult UserNotFound(ClaimsPrincipal userPrincipal, ILogger logger)
+    {
+        logger.LogWarning("Unable to retrieve authenticated user with subject {UserId}.", userPrincipal.FindFirstValue(ClaimTypes.NameIdentifier));
+    
+        return TypedResults.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "User not found",
+            detail: "The authenticated user account could not be found.");
+    }
+    
+    /// <summary>Retrieves the user's profile including their address and returns it as a JSON response.</summary>
+    public static async Task<IResult> Profile(ApplicationDbContext db, ApplicationUser user)
+    {
+        var address = await db.Addresses.Where(a => a.ApplicationUserId == user.Id).Select(a => new { a.Street, a.Suburb, a.City, a.Province, PostalCode = a.ZipCode }).SingleOrDefaultAsync();
+    
+        return TypedResults.Ok(new { identityNumber = user.IdentityNumber, email = user.Email, firstName = user.FirstName, lastName = user.LastName, phoneNumber = user.PhoneNumber, address });
+    }
 }
