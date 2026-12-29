@@ -464,11 +464,8 @@ namespace backend.Migrations
 
             modelBuilder.Entity("backend.Models.Vote", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CastAt")
                         .HasColumnType("datetime2");

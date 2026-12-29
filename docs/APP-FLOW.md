@@ -134,24 +134,24 @@ Anyone can see the home page. Voting needs a signed-in voter who has not voted y
 ```mermaid
 flowchart TD
     H["/ (home)"] --> P
-    P["/parties<br/>the ballot"] -->|"pick a party"| V["/vote/{partyId}<br/>review your choice"]
-    V -->|"Confirm vote"| ACT{"API answer"}
+    P["/parties<br/>the ballot"] -->|"pick a party"| V["/parties<br/>review your choice<br/>(same address)"]
+    V -->|"Back to parties"| P
+    V -->|"Cast vote"| ACT{"API answer"}
     ACT -->|"201: vote recorded"| T["/thank-you"]
-    ACT -->|"409: already voted"| E1["'Our records show that you have already voted' on /vote"]
-    ACT -->|"403: outside the voting period"| E4["'Voting has not opened yet' or 'Voting has closed' on /vote"]
-    ACT -->|"not signed in"| E2["'Sign in to cast your vote' on /vote"]
-    ACT -->|"any other error, such as too many requests"| E3["'Your vote could not be submitted' on /vote"]
+    ACT -->|"409: already voted"| E1["'Our records show that you have already voted'"]
+    ACT -->|"403: outside the voting period"| E4["'Voting has not opened yet' or 'Voting has closed'"]
+    ACT -->|"not signed in"| E2["'Sign in to cast your vote'"]
+    ACT -->|"any other error, such as too many requests"| E3["'Your vote could not be submitted'"]
     P -.->|"not signed in"| LG["/login"]
     P -.->|"already voted"| PR["/profile"]
-    V -.->|"not signed in"| LG
-    V -.->|"already voted"| PR
     PR["/profile<br/>account details, password and voting status"] -->|"hasn't voted"| P
 ```
 
-- `/parties` and `/vote/{partyId}` call `requireVoterWhoHasNotVoted()` ([lib/session.ts](../frontend/lib/session.ts)). It sends signed-out visitors to `/login` and people who already voted to `/profile`.
+- `/parties` calls `requireVoterWhoHasNotVoted()` ([lib/session.ts](../frontend/lib/session.ts)). It sends signed-out visitors to `/login` and people who already voted to `/profile`.
+- The confirmation step opens on `/parties` itself, and the errors above show there. The chosen party never appears in a URL: not in the page address (which stays in browser history) and not in the API call, which sends it in the request body. Proxies and hosting platforms log URLs with the client address and the time.
 - The API only accepts votes during the [voting period](../README.md#voting-period).
 - The API enforces **one vote per user** itself. The frontend checks are only for a good experience.
-- Votes are anonymous: the database records that a user has voted, but not which party they chose.
+- Votes are anonymous: the database records that a user has voted, but not which party they chose. A vote row holds only the party, the hour it was cast and a random key, so the rows don't reveal the order in which votes were cast.
 
 ## Page map
 
@@ -168,8 +168,7 @@ flowchart TD
 | `/log-success` | "You're signed in" | [app/log-success](../frontend/app/log-success) |
 | `/forgot-password` | Ask for a reset email | [app/forgot-password](../frontend/app/forgot-password), [components/forgot-password-form.tsx](../frontend/components/forgot-password-form.tsx) |
 | `/reset-password` | Choose a new password | [app/reset-password](../frontend/app/reset-password), [components/reset-password-form.tsx](../frontend/components/reset-password-form.tsx) |
-| `/parties` | The ballot | [app/parties](../frontend/app/parties), [components/party-list.tsx](../frontend/components/party-list.tsx) |
-| `/vote/{partyId}` | Review and confirm your choice | [app/vote/[partyId]](../frontend/app/vote/%5BpartyId%5D), [components/vote-confirmation.tsx](../frontend/components/vote-confirmation.tsx) |
+| `/parties` | The ballot, then the review of your choice | [app/parties](../frontend/app/parties), [components/party-list.tsx](../frontend/components/party-list.tsx), [components/vote-confirmation.tsx](../frontend/components/vote-confirmation.tsx) |
 | `/thank-you` | Vote recorded | [app/thank-you](../frontend/app/thank-you) |
 | `/profile` | Account details (editable apart from the ID number and email), password change and voting status | [app/profile](../frontend/app/profile) |
 

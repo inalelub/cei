@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useId, useMemo, useState, useTransition } from "react";
-import { ArrowRight, ArrowUpRight, Lock, RotateCw, Search, WifiOff, TriangleAlert } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useMemo, useState, useTransition, type ReactNode } from "react";
+import { ArrowRight, ArrowUpRight, Lock, RotateCw, Search, Vote, WifiOff, TriangleAlert } from "lucide-react";
+import { Panel, PanelHeader } from "@/components/panel";
+import { VoteConfirmation } from "@/components/vote-confirmation";
 import type { PartyDefinition } from "@/lib/definitions";
 import type { PartiesError, PartiesResult } from "@/lib/parties";
 
@@ -47,7 +49,65 @@ function PartyMonogram({ party, tone }: { party: PartyDefinition; tone: string }
   );
 }
 
+/** The ballot panel, also used as the loading state on /parties. */
+export function BallotPanel({ children }: { children: ReactNode }) {
+  return (
+    <Panel>
+      <PanelHeader
+        icon={<Vote className="size-6" aria-hidden />}
+        title="Choose your party"
+        description="Select the party you want to represent you. You will review your choice before your vote is cast."
+      />
+      {children}
+    </Panel>
+  );
+}
+
+const confirmStep = "confirm";
+
+/**
+ * The ballot, then the confirmation of the chosen party. The chosen party is kept in component state,
+ * never in the page address, so it doesn't end up in browser history or in server and proxy logs.
+ *
+ * The confirmation step itself is marked in the address (`/parties?step=confirm`, without the party), so a
+ * link to `/parties`, such as the one in the navigation bar, and the browser's Back button return to the list.
+ */
 export function PartyList({ result }: { result: PartiesResult }) {
+  const searchParams = useSearchParams();
+  const [selected, setSelected] = useState<PartyDefinition | null>(null);
+  const confirming = selected !== null && searchParams.get("step") === confirmStep;
+
+  // After a reload of ?step=confirm the chosen party is gone, so drop the step from the address too.
+  // Then the list's address never has the step, and "Back to parties" can always go back one entry.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("step") === confirmStep) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  function confirm(party: PartyDefinition) {
+    setSelected(party);
+    window.history.pushState(null, "", `?step=${confirmStep}`);
+    // The two views differ in height, so start the new one at the top.
+    window.scrollTo({ top: 0 });
+  }
+
+  if (confirming) {
+    return (
+      <div className="mx-auto max-w-md">
+        <VoteConfirmation party={selected} onBack={() => window.history.back()} />
+      </div>
+    );
+  }
+
+  return (
+    <BallotPanel>
+      <PartyChoices result={result} onSelect={confirm} />
+    </BallotPanel>
+  );
+}
+
+function PartyChoices({ result, onSelect }: { result: PartiesResult; onSelect: (party: PartyDefinition) => void }) {
 
   const id = useId();
   const router = useRouter();
@@ -162,13 +222,14 @@ export function PartyList({ result }: { result: PartiesResult }) {
                     ) : null}
                   </span>
 
-                  <Link
-                    href={`/vote/${party.id}`}
+                  <button
+                    type="button"
+                    onClick={() => onSelect(party)}
                     aria-label={`Vote for ${name}`}
                     className="inline-flex h-10 w-30 shrink-0 items-center justify-center gap-1.5 rounded-control bg-cei-blue text-sm font-semibold tracking-[0.03em] text-white uppercase shadow-[0_2px_2px_#00000024,0_1px_5px_#0000001f] hover:bg-cei-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cei-blue"
                   >
                     Vote <ArrowRight className="size-4.5" aria-hidden />
-                  </Link>
+                  </button>
                 </div>
               </li>
             );

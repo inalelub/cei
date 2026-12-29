@@ -178,7 +178,7 @@ cei/
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/voting/parties` | List available parties |
-| POST | `/api/voting/vote?partyId={id}` | Cast a vote (one per user) |
+| POST | `/api/voting/vote` | Cast a vote, with `{ "partyId": 5 }` in the body (one per user) |
 | GET | `/api/voting/results` | Get vote counts by party |
 
 Casting a vote and listing parties require authentication; results are public. The API returns `409 Conflict` if a user has already voted, and `403 Forbidden` outside the [voting period](#voting-period).

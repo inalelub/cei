@@ -11,9 +11,17 @@ export function Panel({ children }: { children: ReactNode }) {
   )
 }
 
-export function PanelHeader({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
+type PanelHeaderProps = {
+  icon: ReactNode
+  title: string
+  description: string
+  /** Stacks the icon above the text and centers both, for panels whose content is centered. */
+  centered?: boolean
+}
+
+export function PanelHeader({ icon, title, description, centered = false }: PanelHeaderProps) {
   return (
-    <div className="mb-6 flex items-center gap-3">
+    <div className={`mb-6 flex items-center gap-3 ${centered ? 'flex-col text-center' : ''}`}>
       <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-cei-blue-tint text-cei-blue">
         {icon}
       </div>

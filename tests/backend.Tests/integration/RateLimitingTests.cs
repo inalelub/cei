@@ -141,9 +141,9 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
 
         // A party that does not exist is rejected before any ballot is stored, which keeps this test off the
         // transaction path that the in-memory provider does not support.
-        var first = await client.PostAsync("/api/voting/vote?partyId=999999", null);
-        var second = await client.PostAsync("/api/voting/vote?partyId=999999", null);
-        var third = await client.PostAsync("/api/voting/vote?partyId=999999", null);
+        var first = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
+        var second = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
+        var third = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
 
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
@@ -158,9 +158,9 @@ public sealed class RateLimitingTests(AuthApiFactory factory) : IClassFixture<Au
         using var firstVoter = await SignInNewVoter(limited);
         using var secondVoter = await SignInNewVoter(limited);
 
-        var first = await firstVoter.PostAsync("/api/voting/vote?partyId=999999", null);
-        var firstAgain = await firstVoter.PostAsync("/api/voting/vote?partyId=999999", null);
-        var second = await secondVoter.PostAsync("/api/voting/vote?partyId=999999", null);
+        var first = await firstVoter.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
+        var firstAgain = await firstVoter.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
+        var second = await secondVoter.PostAsJsonAsync("/api/voting/vote", new { partyId = 999999 });
 
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, firstAgain.StatusCode);

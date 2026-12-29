@@ -35,7 +35,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
     {
         using var client = _factory.CreateTestClient();
 
-        var response = await client.PostAsync("/api/voting/vote?partyId=1", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 1 });
 
         Assert.NotEqual(HttpStatusCode.Created, response.StatusCode);
     }
@@ -83,7 +83,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         using var client = await LoggedInClient(factory, email);
         var before = DateTime.UtcNow;
 
-        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 });
 
         var after = DateTime.UtcNow;
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -96,6 +96,8 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         // CastAt is stored rounded down to the hour so it can't be matched to the voter by timing
         Assert.Equal(0, vote.CastAt.Ticks % TimeSpan.TicksPerHour);
         Assert.InRange(vote.CastAt, before.AddHours(-1), after);
+        // A random (version 4) key, not a counter or a sequential GUID, so rows don't keep the order votes were cast in
+        Assert.Equal(4, vote.Id.Version);
     }
 
     [Fact]
@@ -124,7 +126,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         var requests = Enumerable.Range(0, attempts).Select(async _ =>
         {
             await start.WaitAsync();
-            return (await client.PostAsync("/api/voting/vote?partyId=5", null)).StatusCode;
+            return (await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 })).StatusCode;
         }).ToList();
         start.Release(attempts);
         var statuses = await Task.WhenAll(requests);
@@ -143,7 +145,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         var email = UniqueEmail();
         using var client = await LoggedInClient(email, userName: $"user-{Guid.NewGuid():N}");
 
-        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -152,21 +154,22 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
     public async Task Vote_ReturnsConflictWhenUserVotesTwice()
     {
         using var client = await LoggedInClient();
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync("/api/voting/vote?partyId=5", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 })).StatusCode);
 
-        var second = await client.PostAsync("/api/voting/vote?partyId=8", null);
+        var second = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 8 });
 
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
 
     [Theory]
-    [InlineData("/api/voting/vote?partyId=9999")]
-    [InlineData("/api/voting/vote")]
-    public async Task Vote_ReturnsNotFoundForMissingOrUnknownParty_AndDoesNotConsumeVote(string url)
+    [InlineData("/api/voting/vote", 9999)]
+    [InlineData("/api/voting/vote", null)]
+    [InlineData("/api/voting/vote?partyId=5", null)] // the party is read from the body only, never the URL
+    public async Task Vote_ReturnsNotFoundForMissingOrUnknownParty_AndDoesNotConsumeVote(string url, int? partyId)
     {
         using var client = await LoggedInClient();
 
-        var response = await client.PostAsync(url, null);
+        var response = await client.PostAsJsonAsync(url, new { partyId });
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var status = await client.GetFromJsonAsync<StatusResponse>("/api/voting/status");
@@ -180,7 +183,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         using var client = await LoggedInClient();
 
         var before = await client.GetFromJsonAsync<StatusResponse>("/api/voting/status");
-        await client.PostAsync("/api/voting/vote?partyId=2", null);
+        await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 2 });
         var after = await client.GetFromJsonAsync<StatusResponse>("/api/voting/status");
 
         Assert.False(before!.HasVoted);
@@ -264,7 +267,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         var email = UniqueEmail();
         using var client = await LoggedInClient(election, email);
 
-        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
@@ -282,7 +285,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
         await using var election = WithElectionPeriod(factory, startsInDays: -1, endsInDays: 1);
         using var client = await LoggedInClient(election, UniqueEmail());
 
-        var response = await client.PostAsync("/api/voting/vote?partyId=5", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId = 5 });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -312,7 +315,7 @@ public sealed class VotingEndpointsTests : IClassFixture<SqlServerApiFactory>
     private static async Task VoteAs(SqlServerApiFactory factory, string email, int partyId)
     {
         using var client = await LoggedInClient(factory, email);
-        var response = await client.PostAsync($"/api/voting/vote?partyId={partyId}", null);
+        var response = await client.PostAsJsonAsync("/api/voting/vote", new { partyId });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
