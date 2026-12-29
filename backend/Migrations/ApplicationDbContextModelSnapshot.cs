@@ -322,6 +322,7 @@ namespace backend.Migrations
                         new
                         {
                             Id = 1,
+                            LogoUrl = "https://acdp.org.za/wp-content/uploads/2023/10/cropped-ACDP-favicon-192x192.png",
                             PartyAbbreviation = 0,
                             PartyName = "African Christian Democratic Party",
                             PartyUrl = "https://www.acdp.org.za"
@@ -336,6 +337,7 @@ namespace backend.Migrations
                         new
                         {
                             Id = 3,
+                            LogoUrl = "https://www.actionsa.org.za/wp-content/uploads/2020/12/cropped-ActionSA_ICON_06-1-192x192.png",
                             PartyAbbreviation = 1,
                             PartyName = "ActionSA",
                             PartyUrl = "https://www.actionsa.org.za"
@@ -343,13 +345,15 @@ namespace backend.Migrations
                         new
                         {
                             Id = 4,
+                            LogoUrl = "https://www.aljama.co.za/wp-content/uploads/2020/03/cropped-aljama-logo-192x192.jpg",
                             PartyAbbreviation = 2,
                             PartyName = "Al Jama-ah",
-                            PartyUrl = "https://www.aljama-ah.org.za"
+                            PartyUrl = "https://www.aljama.co.za"
                         },
                         new
                         {
                             Id = 5,
+                            LogoUrl = "https://www.anc1912.org.za/wp-content/uploads/2022/05/cropped-ANC-Header-Logo-1.png",
                             PartyAbbreviation = 3,
                             PartyName = "African National Congress",
                             PartyUrl = "https://www.anc1912.org.za"
@@ -359,14 +363,15 @@ namespace backend.Migrations
                             Id = 6,
                             PartyAbbreviation = 4,
                             PartyName = "African Transformation Movement",
-                            PartyUrl = "https://www.atm.org.za"
+                            PartyUrl = "https://atm-sa.co.za"
                         },
                         new
                         {
                             Id = 7,
+                            LogoUrl = "https://bosa.co.za/wp-content/uploads/2026/09/cropped-fav-icon-192x192.png",
                             PartyAbbreviation = 5,
                             PartyName = "Build One South Africa",
-                            PartyUrl = "https://www.buildsa.org.za"
+                            PartyUrl = "https://bosa.co.za"
                         },
                         new
                         {
@@ -378,6 +383,7 @@ namespace backend.Migrations
                         new
                         {
                             Id = 9,
+                            LogoUrl = "https://www.vfplus.org.za/wp-content/uploads/2022/11/cropped-vfplus-logo-01-192x192.png",
                             PartyAbbreviation = 8,
                             PartyName = "Freedom Front Plus",
                             PartyUrl = "https://www.vfplus.org.za"
@@ -385,13 +391,15 @@ namespace backend.Migrations
                         new
                         {
                             Id = 10,
+                            LogoUrl = "https://forgood.org.za/wp-content/uploads/2020/07/cropped-GOODLOGO-192x192.webp",
                             PartyAbbreviation = 9,
                             PartyName = "GOOD",
-                            PartyUrl = "https://www.good.org.za"
+                            PartyUrl = "https://forgood.org.za"
                         },
                         new
                         {
                             Id = 11,
+                            LogoUrl = "https://ifp.org.za/wp-content/uploads/2024/02/ifp-logo.webp",
                             PartyAbbreviation = 10,
                             PartyName = "Inkatha Freedom Party",
                             PartyUrl = "https://www.ifp.org.za"
@@ -399,20 +407,23 @@ namespace backend.Migrations
                         new
                         {
                             Id = 12,
+                            LogoUrl = "https://www.nationalcolouredcongress.org.za/assets/images/200x200.jpg",
                             PartyAbbreviation = 11,
                             PartyName = "National Coloured Congress",
-                            PartyUrl = "https://www.nccsa.org.za"
+                            PartyUrl = "https://www.nationalcolouredcongress.org.za"
                         },
                         new
                         {
                             Id = 13,
+                            LogoUrl = "https://mypa.org.za/wp-content/uploads/2024/02/Favicon-41.png",
                             PartyAbbreviation = 12,
                             PartyName = "Patriotic Alliance",
-                            PartyUrl = "https://www.pa.org.za"
+                            PartyUrl = "https://mypa.org.za"
                         },
                         new
                         {
                             Id = 14,
+                            LogoUrl = "https://pac.org.za/wp-content/themes/pac-azania/assets/images/logo.jpg",
                             PartyAbbreviation = 13,
                             PartyName = "Pan Africanist Congress",
                             PartyUrl = "https://www.pac.org.za"
@@ -420,27 +431,31 @@ namespace backend.Migrations
                         new
                         {
                             Id = 15,
+                            LogoUrl = "https://cdn.prod.website-files.com/6512abc58b1468c2e0784360/6542558ad4daeb87dc342d16_Webclip.svg",
                             PartyAbbreviation = 14,
                             PartyName = "Rise Mzansi",
-                            PartyUrl = "https://www.risemzansi.org.za"
+                            PartyUrl = "https://risemzansi.co.za"
                         },
                         new
                         {
                             Id = 16,
+                            LogoUrl = "https://www.mkparty.org.za/brand/mk-party-logo.png",
                             PartyAbbreviation = 16,
                             PartyName = "Umkhonto We Sizwe",
-                            PartyUrl = "https://www.umkhontowesizwe.org.za"
+                            PartyUrl = "https://www.mkparty.org.za"
                         },
                         new
                         {
                             Id = 17,
+                            LogoUrl = "https://www.uat2023.org.za/sitepad-data/uploads/2024/09/cropped-UAT-Party-Logo.jpg",
                             PartyAbbreviation = 15,
                             PartyName = "United African Transformation",
-                            PartyUrl = "https://www.uat.org.za"
+                            PartyUrl = "https://www.uat2023.org.za"
                         },
                         new
                         {
                             Id = 18,
+                            LogoUrl = "https://www.udm.org.za/home_modal/logo.png",
                             PartyAbbreviation = 17,
                             PartyName = "United Democratic Movement",
                             PartyUrl = "https://www.udm.org.za"
